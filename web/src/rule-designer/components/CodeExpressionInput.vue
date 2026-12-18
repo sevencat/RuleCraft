@@ -87,7 +87,7 @@ function classifyToken(line: string, token: ExpressionToken): string {
         return 'cm-rc-keyword'
       }
       const next = nextNonSpaceChar(line, token.to)
-      if (next === '.' && (token.text === 'fn' || token.text === 'Math' || token.text === 'input')) {
+      if (next === '.' && (token.text === 'fn' || token.text === 'Math' || token.text === 'input' || token.text === 'params')) {
         return 'cm-rc-namespace'
       }
       if (next === '(') {
@@ -96,7 +96,7 @@ function classifyToken(line: string, token: ExpressionToken): string {
       if (previousNonSpaceChar(line, token.from) === '.') {
         return 'cm-rc-property'
       }
-      if (token.text === 'fn' || token.text === 'Math' || token.text === 'input') {
+      if (token.text === 'fn' || token.text === 'Math' || token.text === 'input' || token.text === 'params') {
         return 'cm-rc-namespace'
       }
       return 'cm-rc-ident'

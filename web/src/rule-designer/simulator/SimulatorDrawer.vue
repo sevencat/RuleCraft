@@ -4,7 +4,7 @@ import { Notify } from 'quasar'
 import { useDesignerStore } from '../store/useDesignerStore'
 import { getInputNode, getNodeInputFields } from '../protocol/fields'
 import type { RuleEngineApi } from '../api/ruleEngine'
-import type { InputFieldSchema, NodeTrace } from '../types/graph'
+import type { InputFieldSchema, NodeTrace, RuleParameter } from '../types/graph'
 
 const props = defineProps<{
   api: RuleEngineApi
@@ -28,6 +28,44 @@ const schema = computed<InputFieldSchema[]>(() => {
   const node = inputNode.value
   return node ? getNodeInputFields(node) : []
 })
+const paramSchema = computed<RuleParameter[]>(() =>
+  Array.isArray(store.document.value.parameters) ? store.document.value.parameters : [],
+)
+
+function buildDefaultParams(): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const parameter of paramSchema.value) {
+    if (parameter && typeof parameter.key === 'string' && parameter.key) {
+      result[parameter.key] = Object.prototype.hasOwnProperty.call(parameter, 'defaultValue')
+        ? parameter.defaultValue
+        : null
+    }
+  }
+  return result
+}
+
+function initParamsText(): void {
+  if (paramSchema.value.length === 0) {
+    store.setSimulationParams('{}')
+    return
+  }
+  const current = (store.simulationParams.value ?? '').trim()
+  if (current === '' || current === '{}') {
+    store.setSimulationParams(JSON.stringify(buildDefaultParams(), null, 2))
+  }
+}
+
+function parseParamsText(text: string): Record<string, unknown> {
+  const trimmed = (text ?? '').trim()
+  if (!trimmed) {
+    return {}
+  }
+  const parsed: unknown = JSON.parse(trimmed)
+  if (!isRecord(parsed)) {
+    throw new Error('规则参数必须是 JSON 对象。')
+  }
+  return parsed
+}
 
 const mode = ref<'form' | 'json'>('form')
 const formValues = reactive<Record<string, unknown>>({})
@@ -137,6 +175,7 @@ watch(
     if (isOpen) {
       mode.value = 'form'
       initForm()
+      initParamsText()
     }
   },
   { immediate: true },
@@ -225,9 +264,18 @@ async function runSimulation(): Promise<void> {
     store.setSimulationInput(JSON.stringify(input, null, 2))
   }
 
+  let params: Record<string, unknown>
+  try {
+    params = paramSchema.value.length > 0 ? parseParamsText(store.simulationParams.value) : {}
+  } catch (error) {
+    requestError.value = error instanceof Error ? error.message : '规则参数 JSON 解析失败。'
+    Notify.create({ type: 'warning', message: requestError.value })
+    return
+  }
+
   running.value = true
   try {
-    const simulation = await props.api.simulate(store.document.value, input)
+    const simulation = await props.api.simulate(store.document.value, input, params)
     store.setSimulationResult(simulation)
     if (simulation.success) {
       Notify.create({
@@ -368,6 +416,21 @@ function traceColor(trace: NodeTrace): string {
           />
         </div>
 
+        <div v-if="paramSchema.length > 0" class="params-editor">
+          <div class="params-head">
+            <span class="section-label">规则参数（params）</span>
+            <span class="params-hint">留空或省略的键使用规则声明的默认值</span>
+          </div>
+          <q-input
+            :model-value="store.simulationParams.value"
+            type="textarea"
+            outlined
+            input-class="json-textarea params-textarea"
+            placeholder='{"tierSpec": "0-1:3.0, 1-5:1.5, 5-9999:1.0", "minFee": 6}'
+            @update:model-value="(value: string | number | null) => store.setSimulationParams(String(value ?? ''))"
+          />
+        </div>
+
         <div v-if="requestError" class="request-error">
           <q-icon name="error_outline" size="16px" />
           <span>{{ requestError }}</span>
@@ -418,6 +481,7 @@ function traceColor(trace: NodeTrace): string {
               <span v-if="simulationError.rowId" class="loc-chip">rowId: {{ simulationError.rowId }}</span>
               <span v-if="simulationError.columnId" class="loc-chip">columnId: {{ simulationError.columnId }}</span>
               <span v-if="simulationError.assignment" class="loc-chip">assignment: {{ simulationError.assignment }}</span>
+              <span v-if="simulationError.paramKey" class="loc-chip">paramKey: {{ simulationError.paramKey }}</span>
             </div>
           </div>
 
@@ -596,6 +660,27 @@ function traceColor(trace: NodeTrace): string {
   background: #ffebee;
   color: #c62828;
   font-size: 12px;
+}
+
+.params-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.params-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.params-hint {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.params-editor :deep(.params-textarea) {
+  min-height: 72px;
 }
 
 .empty-hint {

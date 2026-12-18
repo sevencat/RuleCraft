@@ -30,6 +30,34 @@ public sealed class RuleEngine : IRuleExecutor
             });
         }
 
+        // 有效规则参数 = 声明默认值 被 外部输入覆盖；必填参数缺失时直接失败。
+        var parameters = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var definition in graph.Parameters.Values)
+        {
+            if (definition.HasDefault)
+            {
+                parameters[definition.Key] = definition.DefaultValue;
+            }
+        }
+
+        foreach (var pair in input.Parameters)
+        {
+            parameters[pair.Key] = pair.Value;
+        }
+
+        foreach (var definition in graph.Parameters.Values)
+        {
+            if (definition.Required && (!parameters.TryGetValue(definition.Key, out var supplied) || supplied is null))
+            {
+                return Failure(traces, totalWatch, new RuleExecutionError
+                {
+                    Code = "PARAM_MISSING",
+                    Message = $"缺少必填规则参数 'params.{definition.Key}'。",
+                    ParamKey = definition.Key,
+                });
+            }
+        }
+
         var results = new Dictionary<string, object?>(StringComparer.Ordinal);
         var executionOrder = 0;
 
@@ -42,6 +70,7 @@ public sealed class RuleEngine : IRuleExecutor
                 var context = new EvaluationContext
                 {
                     Input = input.Root,
+                    Parameters = parameters,
                     Nodes = results,
                     NodeId = node.Id,
                 };
@@ -114,6 +143,7 @@ public sealed class RuleEngine : IRuleExecutor
                     RowId = ex.RowId,
                     ColumnId = ex.ColumnId,
                     Assignment = ex.Assignment,
+                    ParamKey = ex.ParamKey,
                 };
                 traces.Add(new NodeTrace
                 {

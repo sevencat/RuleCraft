@@ -31,6 +31,10 @@ public sealed class ValidationIssue
     [JsonPropertyName("assignment")]
     public string? Assignment { get; init; }
 
+    /// <summary>与规则参数相关的错误（如 PARAM_UNKNOWN）携带的参数 key。</summary>
+    [JsonPropertyName("paramKey")]
+    public string? ParamKey { get; init; }
+
     public override string ToString() => $"[{Severity}] {Code}: {Message}";
 }
 

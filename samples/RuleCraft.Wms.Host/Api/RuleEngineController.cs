@@ -53,9 +53,11 @@ public sealed class RuleEngineController : ControllerBase
         }
 
         string inputJson;
+        string? parametersJson;
         try
         {
             inputJson = NormalizeInput(request?.Input);
+            parametersJson = NormalizeParameters(request?.Params);
         }
         catch (RuleExecutionException ex)
         {
@@ -64,7 +66,7 @@ public sealed class RuleEngineController : ControllerBase
 
         try
         {
-            var result = _service.Simulate(graphJson, inputJson, ct);
+            var result = _service.Simulate(graphJson, inputJson, parametersJson, ct);
             return Ok(result);
         }
         catch (RuleDocumentParseException ex)
@@ -124,5 +126,29 @@ public sealed class RuleEngineController : ControllerBase
         // RuleInput.FromJson 内部会按 decimal 解析并抛出 INPUT_NUMBER / INPUT_UNSUPPORTED。
         RuleInput.FromJsonElement(input.Value);
         return input.Value.GetRawText();
+    }
+
+    private static string? NormalizeParameters(JsonElement? parameters)
+    {
+        if (parameters is null || parameters.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (parameters.Value.ValueKind != JsonValueKind.Object)
+        {
+            throw new RuleExecutionException("PARAM_INVALID", "规则参数必须是 JSON 对象。");
+        }
+
+        try
+        {
+            RuleValueConverter.FromJsonElement(parameters.Value);
+        }
+        catch (RuleExecutionException ex)
+        {
+            throw new RuleExecutionException("PARAM_INVALID", $"规则参数无效：{ex.Message}");
+        }
+
+        return parameters.Value.GetRawText();
     }
 }

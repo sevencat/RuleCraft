@@ -15,6 +15,11 @@ internal static class ExpressionEvaluator
                     return ctx.Input;
                 }
 
+                if (name.Name == "params")
+                {
+                    return ctx.Parameters;
+                }
+
                 if (ctx.Locals.TryGetValue(name.Name, out var localValue))
                 {
                     return localValue;

@@ -4,12 +4,12 @@ namespace RuleCraft.Core.Tests;
 
 internal static class TestSupport
 {
-    private static readonly Lazy<string> SampleFilePath = new(() =>
+    public static string FindSampleFile(string fileName)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir.FullName, "samples", "basic-billing.json");
+            var candidate = Path.Combine(dir.FullName, "samples", fileName);
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -18,12 +18,14 @@ internal static class TestSupport
             dir = dir.Parent;
         }
 
-        throw new FileNotFoundException("找不到基准样例 samples/basic-billing.json");
-    });
+        throw new FileNotFoundException($"找不到样例 samples/{fileName}");
+    }
 
-    public static string LoadSampleJson() => File.ReadAllText(SampleFilePath.Value);
+    public static string LoadSampleJson(string fileName = "basic-billing.json") =>
+        File.ReadAllText(FindSampleFile(fileName));
 
-    public static RuleDocument LoadSampleDocument() => RuleDocument.Parse(LoadSampleJson());
+    public static RuleDocument LoadSampleDocument(string fileName = "basic-billing.json") =>
+        RuleDocument.Parse(LoadSampleJson(fileName));
 
     public static (RuleCompiler Compiler, RuleEngine Engine) Create() => (new RuleCompiler(), new RuleEngine());
 

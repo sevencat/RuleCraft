@@ -24,7 +24,7 @@ import {
   type MockExpr,
 } from './expression'
 
-const RESERVED_NAMES = new Set(['input', 'fn', 'Math'])
+const RESERVED_NAMES = new Set(['input', 'fn', 'Math', 'params'])
 const CURRENT_SCHEMA_VERSION = '1.0'
 const KNOWN_TYPES = new Set(['inputNode', 'decisionTable', 'expressionNode', 'outputNode'])
 
@@ -34,6 +34,7 @@ class MockRuleError extends Error {
   rowId?: string
   columnId?: string
   assignment?: string
+  paramKey?: string
 
   constructor(code: string, message: string) {
     super(message)
@@ -46,6 +47,7 @@ class MockRuleError extends Error {
     this.rowId = loc.rowId
     this.columnId = loc.columnId
     this.assignment = loc.assignment
+    this.paramKey = loc.paramKey
     return this
   }
 }
@@ -55,10 +57,12 @@ interface EvalLocation {
   rowId?: string
   columnId?: string
   assignment?: string
+  paramKey?: string
 }
 
 interface EvalContext extends EvalLocation {
   input: Record<string, unknown>
+  params: Record<string, unknown>
   nodes: Record<string, unknown>
   locals: Record<string, unknown>
 }
@@ -305,6 +309,9 @@ function evalExpr(expr: MockExpr, ctx: EvalContext): unknown {
       if (expr.name === 'input') {
         return ctx.input
       }
+      if (expr.name === 'params') {
+        return ctx.params
+      }
       if (Object.prototype.hasOwnProperty.call(ctx.locals, expr.name)) {
         return ctx.locals[expr.name]
       }
@@ -431,6 +438,7 @@ interface ValidationContext {
   nodeById: Map<string, RuleNode>
   ancestors: Map<string, Set<string>> | null
   issues: ValidationIssue[]
+  parameterKeys: Set<string>
 }
 
 function pushIssue(
@@ -448,6 +456,7 @@ function pushIssue(
     rowId: loc.rowId ?? null,
     columnId: loc.columnId ?? null,
     assignment: loc.assignment ?? null,
+    paramKey: loc.paramKey ?? null,
   })
 }
 
@@ -492,13 +501,19 @@ function validateExpression(
     }
   }
 
+  for (const param of usage.paramRefs) {
+    if (!ctx.parameterKeys.has(param)) {
+      pushIssue(ctx, 'error', 'PARAM_UNKNOWN', `未声明的规则参数 'params.${param}'。`, { ...fullLoc, paramKey: param })
+    }
+  }
+
   const seen = new Set<string>()
   for (const name of usage.names) {
     if (seen.has(name)) {
       continue
     }
     seen.add(name)
-    if (name === 'input' || locals.has(name)) {
+    if (name === 'input' || name === 'params' || locals.has(name)) {
       continue
     }
     if (ctx.nodeById.has(name)) {
@@ -601,9 +616,11 @@ function computeTopologicalOrder(nodes: RuleNode[], edges: RuleEdge[]): string[]
   return result
 }
 
+const PARAM_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+
 export function validateGraph(graph: RuleGraph): ValidationResult {
   const issues: ValidationIssue[] = []
-  const ctx: ValidationContext = { nodeById: new Map(), ancestors: null, issues }
+  const ctx: ValidationContext = { nodeById: new Map(), ancestors: null, issues, parameterKeys: new Set() }
 
   const report = (severity: 'error' | 'warning', code: string, message: string, loc?: EvalLocation): void => {
     pushIssue(ctx, severity, code, message, loc)
@@ -611,6 +628,31 @@ export function validateGraph(graph: RuleGraph): ValidationResult {
 
   if (graph.schemaVersion && graph.schemaVersion !== CURRENT_SCHEMA_VERSION) {
     report('error', 'SCHEMA_VERSION_UNSUPPORTED', `不支持的 schemaVersion '${graph.schemaVersion}'，当前支持 ${CURRENT_SCHEMA_VERSION}。`)
+  }
+
+  const rawParameters = Array.isArray(graph.parameters) ? graph.parameters : []
+  for (const parameter of rawParameters) {
+    if (!isRecord(parameter)) {
+      continue
+    }
+    const key = typeof parameter.key === 'string' ? parameter.key.trim() : ''
+    if (!key) {
+      report('error', 'PARAM_KEY_REQUIRED', '规则参数缺少 key。')
+      continue
+    }
+    if (RESERVED_NAMES.has(key)) {
+      report('error', 'PARAM_KEY_RESERVED', `规则参数 key '${key}' 与保留名冲突。`, { paramKey: key })
+      continue
+    }
+    if (!PARAM_KEY_PATTERN.test(key)) {
+      report('error', 'PARAM_KEY_INVALID', `规则参数 key '${key}' 只能包含字母、数字、下划线且不能以数字开头。`, { paramKey: key })
+      continue
+    }
+    if (ctx.parameterKeys.has(key)) {
+      report('error', 'PARAM_KEY_DUPLICATE', `规则参数 key '${key}' 重复。`, { paramKey: key })
+      continue
+    }
+    ctx.parameterKeys.add(key)
   }
 
   const nodes = Array.isArray(graph.nodes) ? graph.nodes : []
@@ -1068,7 +1110,7 @@ function compareWithOp(op: string, left: unknown, right: unknown, ctx: EvalConte
   }
 }
 
-function executeGraph(graph: RuleGraph, input: Record<string, unknown>): SimulationResult {
+function executeGraph(graph: RuleGraph, input: Record<string, unknown>, suppliedParams: Record<string, unknown>): SimulationResult {
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const validation = validateGraph(graph)
   const firstError = validation.issues.find((issue) => issue.severity === 'error')
@@ -1088,7 +1130,45 @@ function executeGraph(graph: RuleGraph, input: Record<string, unknown>): Simulat
         rowId: firstError.rowId,
         columnId: firstError.columnId,
         assignment: firstError.assignment,
+        paramKey: firstError.paramKey,
       },
+    }
+  }
+
+  // 有效规则参数 = 声明默认值 被 外部输入覆盖；必填参数缺失时直接失败。
+  const declaredParameters = (Array.isArray(graph.parameters) ? graph.parameters : []).filter(isRecord)
+  const effectiveParams: Record<string, unknown> = {}
+  for (const parameter of declaredParameters) {
+    if (typeof parameter.key === 'string' && parameter.key) {
+      if (Object.prototype.hasOwnProperty.call(parameter, 'defaultValue') && parameter.defaultValue !== undefined) {
+        effectiveParams[parameter.key] = parameter.defaultValue
+      }
+    }
+  }
+  for (const [key, value] of Object.entries(suppliedParams)) {
+    effectiveParams[key] = value
+  }
+  for (const parameter of declaredParameters) {
+    if (parameter.required === true && typeof parameter.key === 'string' && parameter.key) {
+      const supplied = effectiveParams[parameter.key]
+      if (!Object.prototype.hasOwnProperty.call(effectiveParams, parameter.key) || supplied === null || supplied === undefined) {
+        const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt
+        return {
+          success: false,
+          output: null,
+          elapsedMs: elapsed,
+          trace: [],
+          error: {
+            code: 'PARAM_MISSING',
+            message: `缺少必填规则参数 'params.${parameter.key}'。`,
+            nodeId: null,
+            rowId: null,
+            columnId: null,
+            assignment: null,
+            paramKey: parameter.key,
+          },
+        }
+      }
     }
   }
 
@@ -1123,6 +1203,7 @@ function executeGraph(graph: RuleGraph, input: Record<string, unknown>): Simulat
         rowId: error.rowId ?? null,
         columnId: error.columnId ?? null,
         assignment: error.assignment ?? null,
+        paramKey: error.paramKey ?? null,
       },
     }
   }
@@ -1136,6 +1217,7 @@ function executeGraph(graph: RuleGraph, input: Record<string, unknown>): Simulat
     const ctx: EvalContext = {
       nodeId: node.id,
       input,
+      params: effectiveParams,
       nodes: results,
       locals: {},
     }
@@ -1254,8 +1336,12 @@ function executeGraph(graph: RuleGraph, input: Record<string, unknown>): Simulat
   }
 }
 
-export function simulateGraph(graph: RuleGraph, input: Record<string, unknown>): SimulationResult {
-  return executeGraph(graph, input)
+export function simulateGraph(
+  graph: RuleGraph,
+  input: Record<string, unknown>,
+  parameters: Record<string, unknown> = {},
+): SimulationResult {
+  return executeGraph(graph, input, parameters)
 }
 
 export const mockBuiltinFunctionNames = builtinFunctions.map((fn) => fn.name)

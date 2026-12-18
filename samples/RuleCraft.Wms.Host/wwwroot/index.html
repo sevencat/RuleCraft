@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RuleCraft WMS 示例宿主 · 计费规则测试台</title>
+  <style>
+    :root {
+      --primary: #1976d2;
+      --primary-soft: #e3f2fd;
+      --success: #2e7d32;
+      --danger: #c62828;
+      --warning: #b45309;
+      --border: #e2e8f0;
+      --text: #1f2937;
+      --muted: #64748b;
+      --bg: #f1f5f9;
+      --mono: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      font-size: 14px;
+      color: var(--text);
+      background: var(--bg);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+    }
+    .designer-link {
+      flex: none;
+      font-size: 12px;
+      color: var(--primary);
+      text-decoration: none;
+      border: 1px solid var(--primary);
+      border-radius: 5px;
+      padding: 6px 10px;
+      white-space: nowrap;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .designer-link:hover {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    header p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(320px, 400px) minmax(320px, 1fr) minmax(360px, 1.1fr);
+      gap: 12px;
+      padding: 12px 16px 24px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      main { grid-template-columns: 1fr 1fr; }
+      .panel.result { grid-column: 1 / -1; }
+    }
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .group-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .button-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      line-height: 1.4;
+      padding: 6px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      background: #ffffff;
+      color: #334155;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+    button.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    button.primary:hover:not(:disabled) {
+      background: #1565c0;
+      color: #ffffff;
+    }
+    button.success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #ffffff;
+    }
+    button.success:hover:not(:disabled) {
+      background: #1b5e20;
+      color: #ffffff;
+    }
+    button.dashed { border-style: dashed; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+      min-height: 18px;
+      word-break: break-word;
+    }
+    .desc strong { color: #334155; }
+    .editor-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tag {
+      font-size: 11px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      border-radius: 4px;
+      padding: 1px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 60%;
+    }
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      resize: vertical;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      color: #0f172a;
+      background: #f8fafc;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: var(--primary);
+      background: #ffffff;
+      box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.15);
+    }
+    #input-json { min-height: 150px; }
+    #params-json { min-height: 76px; }
+    .actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #status {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+    #status.error { color: var(--danger); }
+    #result {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .empty {
+      color: #94a3b8;
+      font-size: 12px;
+      padding: 8px 2px;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      border: 1px solid transparent;
+    }
+    .chip.ok { background: #e8f5e9; color: #2e7d32; border-color: #c8e6c9; }
+    .chip.fail { background: #ffebee; color: var(--danger); border-color: #ffcdd2; }
+    .chip.warn { background: #fff8e1; color: var(--warning); border-color: #ffe0b2; }
+    .chip.info { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+    .issue-list, .trace-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .issue {
+      border: 1px solid var(--border);
+      border-left-width: 3px;
+      border-radius: 5px;
+      padding: 6px 8px;
+      background: #f8fafc;
+      line-height: 1.5;
+    }
+    .issue.error { border-left-color: var(--danger); }
+    .issue.warning { border-left-color: #f59e0b; }
+    .issue-code {
+      font-family: var(--mono);
+      font-weight: 600;
+      color: #b71c1c;
+    }
+    .issue.warning .issue-code { color: var(--warning); }
+    .issue-loc {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .issue-msg {
+      margin-top: 2px;
+      color: #334155;
+      word-break: break-word;
+    }
+    .error-box {
+      border: 1px solid rgba(198, 40, 40, 0.35);
+      background: #fff5f5;
+      border-radius: 6px;
+      padding: 8px 10px;
+      color: #b71c1c;
+      line-height: 1.5;
+    }
+    .error-box .error-code {
+      font-family: var(--mono);
+      font-weight: 700;
+      margin-right: 6px;
+    }
+    .loc-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .loc-chip {
+      padding: 0 5px;
+      border-radius: 3px;
+      background: #ffebee;
+      border: 1px solid rgba(198, 40, 40, 0.25);
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    pre.json {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.5;
+      overflow: auto;
+      max-height: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .block-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+    .trace {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--success);
+      border-radius: 5px;
+      background: #f8fafc;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .trace.fail {
+      border-left-color: var(--danger);
+      background: #fff7f7;
+    }
+    .trace-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .trace-order {
+      font-family: var(--mono);
+      color: #94a3b8;
+      font-size: 11px;
+    }
+    .trace-name {
+      font-weight: 600;
+      color: #1f2937;
+    }
+    .trace-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .trace-error {
+      color: var(--danger);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .trace details summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 11px;
+      user-select: none;
+    }
+    .trace details pre.json {
+      margin-top: 4px;
+      max-height: 180px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>RuleCraft WMS 示例宿主 · 计费规则测试台</h1>
+      <p>点击按钮生成计费规则与测试单据，再调用本机 <code>POST /api/rule-engine/validate</code> 与 <code>POST /api/rule-engine/simulate</code> 验证执行结果。</p>
+    </div>
+    <a class="designer-link" href="/rulecraft/designer" target="_blank" rel="noopener">打开规则设计器 ↗</a>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>① 生成计费规则</h2>
+      <div id="rule-buttons" class="button-grid"></div>
+      <div id="rule-desc" class="desc"></div>
+
+      <h2>② 生成测试单据</h2>
+      <div id="doc-buttons" class="button-grid"></div>
+      <button id="random-doc" class="dashed" type="button">随机生成测试单据</button>
+      <div id="doc-desc" class="desc"></div>
+    </section>
+
+    <section class="panel">
+      <div class="editor-head">
+        <h2>规则 JSON（graph）</h2>
+        <span id="rule-name" class="tag"></span>
+      </div>
+      <textarea id="graph-json" spellcheck="false" aria-label="规则 JSON"></textarea>
+
+      <div class="editor-head">
+        <h2>测试单据（input）</h2>
+        <span id="doc-name" class="tag"></span>
+      </div>
+      <textarea id="input-json" spellcheck="false" aria-label="测试单据 JSON"></textarea>
+
+      <div class="editor-head">
+        <h2>规则参数（params，可空）</h2>
+        <span id="params-hint" class="tag">外部覆盖 parameters 默认值</span>
+      </div>
+      <textarea id="params-json" class="params-json" spellcheck="false" aria-label="规则参数 JSON"></textarea>
+
+      <div class="actions">
+        <button id="btn-validate" class="primary" type="button">校验规则</button>
+        <button id="btn-simulate" class="success" type="button">仿真执行</button>
+        <span id="status"></span>
+      </div>
+    </section>
+
+    <section class="panel result">
+      <h2>③ 结果</h2>
+      <div id="result"><div class="empty">点击“校验规则”或“仿真执行”查看结果。</div></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const COMMON_SCHEMA = [
+        { key: 'isPromo', label: '是否大促', type: 'boolean' },
+        { key: 'carrier', label: '快递渠道', type: 'string' },
+        { key: 'skus', label: '商品标签列表', type: 'string[]' },
+        { key: 'weight', label: '计费重量(kg)', type: 'number' },
+        { key: 'province', label: '收货省份', type: 'string' }
+      ];
+
+      const RULE_TEMPLATES = [
+        {
+          id: 'comprehensive',
+          name: '综合计费（基准样例）',
+          description: '操作费 FIRST 分支 + 重量阶梯费（超额累进）+ 附加费 COLLECT + 打折封顶表达式管道。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_op_fee',
+                type: 'decisionTable',
+                name: '1. 基础操作费(优先级与分支)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [
+                    { id: 'col_promo', label: '是否大促', expr: 'input.isPromo' },
+                    { id: 'col_carrier', label: '快递渠道', expr: 'input.carrier' },
+                    { id: 'col_sku', label: '商品条件', expr: '' }
+                  ],
+                  outputs: [
+                    { id: 'out_fee', label: '操作费', field: 'fee' },
+                    { id: 'out_rule', label: '命中分支', field: 'branchName' }
+                  ],
+                  rows: [
+                    {
+                      id: 'r1',
+                      inputs: { col_promo: '== true', col_carrier: '== "YTO"', col_sku: '-' },
+                      outputs: { out_fee: '1.2m', out_rule: '"大促-圆通专享价"' }
+                    },
+                    {
+                      id: 'r2',
+                      inputs: { col_promo: '== true', col_carrier: '-', col_sku: 'fn.ContainsAny(input.skus, "SKU_VIP")' },
+                      outputs: { out_fee: '1.5m', out_rule: '"大促-VIP商品价"' }
+                    },
+                    {
+                      id: 'r3',
+                      inputs: { col_promo: '== true', col_carrier: '-', col_sku: '-' },
+                      outputs: { out_fee: '1.8m', out_rule: '"大促-通用价"' }
+                    },
+                    {
+                      id: 'r4',
+                      inputs: { col_promo: '-', col_carrier: '-', col_sku: '-' },
+                      outputs: { out_fee: '2.5m', out_rule: '"日常-标准兜底价"' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_tier_fee',
+                type: 'decisionTable',
+                name: '2. 重量阶梯费(超额累进)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_weight', label: '计费重', expr: 'input.weight' }],
+                  outputs: [{ id: 'out_tier', label: '阶梯费', field: 'fee' }],
+                  rows: [
+                    {
+                      id: 'rt1',
+                      inputs: { col_weight: '> 0m' },
+                      outputs: { out_tier: 'fn.CalcProgressiveTier(input.weight, "0-1:3.0, 1-5:1.5, 5-9999:1.0")' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_addon_fee',
+                type: 'decisionTable',
+                name: '3. 特殊附加费(多条叠加/不参与打折)',
+                config: {
+                  hitPolicy: 'COLLECT',
+                  inputs: [{ id: 'col_cond', label: '触发条件', expr: '' }],
+                  outputs: [{ id: 'out_addon', label: '附加费', field: 'fee' }],
+                  rows: [
+                    {
+                      id: 'ra1',
+                      inputs: { col_cond: 'fn.ContainsAny(input.skus, "SKU_COLD")' },
+                      outputs: { out_addon: '5.0m' }
+                    },
+                    {
+                      id: 'ra2',
+                      inputs: { col_cond: 'input.province == "西藏"' },
+                      outputs: { out_addon: '8.0m' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_pipeline',
+                type: 'expressionNode',
+                name: '4. 后置打折与封顶管道',
+                config: {
+                  assignments: [
+                    { targetField: 'addonSum', expression: 'fn.SumField(node_addon_fee, "fee")' },
+                    { targetField: 'discountableBase', expression: 'node_op_fee.fee + node_tier_fee.fee' },
+                    { targetField: 'afterDiscount', expression: 'input.isPromo ? Math.Round(discountableBase * 0.8m, 2) : discountableBase' },
+                    { targetField: 'cappedBase', expression: 'Math.Min(afterDiscount, 12.0m)' },
+                    { targetField: 'finalAmount', expression: 'cappedBase + addonSum' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: [
+                    'node_op_fee.branchName',
+                    'node_op_fee.fee',
+                    'node_tier_fee.fee',
+                    'node_pipeline.addonSum',
+                    'node_pipeline.afterDiscount',
+                    'node_pipeline.cappedBase',
+                    'node_pipeline.finalAmount'
+                  ]
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_op_fee' },
+              { source: 'node_input', target: 'node_tier_fee' },
+              { source: 'node_input', target: 'node_addon_fee' },
+              { source: 'node_op_fee', target: 'node_pipeline' },
+              { source: 'node_tier_fee', target: 'node_pipeline' },
+              { source: 'node_addon_fee', target: 'node_pipeline' },
+              { source: 'node_pipeline', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'complex-channel-tier-amount',
+          name: '复杂计费（大促/非大促渠道折扣 + 阶梯定价 + 按金额打折）',
+          description: '先按大促/非大促与快递渠道确定折扣：大促圆通 9 折、非大促中通 85 折、其他渠道不变；基础运费（重量×3元/kg）打折后加上重量阶梯费得到合计；最后合计满 300 打 85 折、满 200 打 9 折、满 100 打 95 折。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_promo',
+                type: 'decisionTable',
+                name: '1. 活动类型判定(大促/非大促)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_is_promo', label: '是否大促', expr: 'input.isPromo' }],
+                  outputs: [{ id: 'out_promo_type', label: '活动类型', field: 'promoType' }],
+                  rows: [
+                    { id: 'rp1', inputs: { col_is_promo: '== true' }, outputs: { out_promo_type: '"大促"' } },
+                    { id: 'rp2', inputs: { col_is_promo: '== false' }, outputs: { out_promo_type: '"非大促"' } },
+                    { id: 'rp3', inputs: { col_is_promo: '-' }, outputs: { out_promo_type: '"未知"' } }
+                  ]
+                }
+              },
+              {
+                id: 'node_channel',
+                type: 'decisionTable',
+                name: '2. 渠道折扣率(大促圆通9折/非大促中通85折)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [
+                    { id: 'col_promo', label: '是否大促', expr: 'input.isPromo' },
+                    { id: 'col_carrier', label: '快递渠道', expr: 'input.carrier' }
+                  ],
+                  outputs: [
+                    { id: 'out_rate', label: '渠道折扣率', field: 'discountRate' },
+                    { id: 'out_rule', label: '渠道规则', field: 'channelRule' }
+                  ],
+                  rows: [
+                    {
+                      id: 'rc1',
+                      inputs: { col_promo: '== true', col_carrier: '== "YTO"' },
+                      outputs: { out_rate: '0.9m', out_rule: '"大促-圆通9折"' }
+                    },
+                    {
+                      id: 'rc2',
+                      inputs: { col_promo: '== true', col_carrier: '-' },
+                      outputs: { out_rate: '1.0m', out_rule: '"大促-其他渠道不变"' }
+                    },
+                    {
+                      id: 'rc3',
+                      inputs: { col_promo: '== false', col_carrier: '== "ZTO"' },
+                      outputs: { out_rate: '0.85m', out_rule: '"非大促-中通85折"' }
+                    },
+                    {
+                      id: 'rc4',
+                      inputs: { col_promo: '== false', col_carrier: '-' },
+                      outputs: { out_rate: '1.0m', out_rule: '"非大促-其他渠道不变"' }
+                    },
+                    {
+                      id: 'rc5',
+                      inputs: { col_promo: '-', col_carrier: '-' },
+                      outputs: { out_rate: '1.0m', out_rule: '"兜底-原价"' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_calc_base',
+                type: 'expressionNode',
+                name: '3. 基础运费与渠道折扣',
+                config: {
+                  assignments: [
+                    { targetField: 'baseFee', expression: 'Math.Round(input.weight * 3.0m, 2)' },
+                    { targetField: 'channelDiscounted', expression: 'Math.Round(baseFee * node_channel.discountRate, 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_tier',
+                type: 'decisionTable',
+                name: '4. 阶梯定价(超额累进)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_weight', label: '计费重', expr: 'input.weight' }],
+                  outputs: [{ id: 'out_tier', label: '阶梯费', field: 'tierFee' }],
+                  rows: [
+                    {
+                      id: 'rt1',
+                      inputs: { col_weight: '> 0m' },
+                      outputs: { out_tier: 'fn.CalcProgressiveTier(input.weight, "0-1:3.0, 1-5:1.5, 5-9999:1.0")' }
+                    },
+                    { id: 'rt2', inputs: { col_weight: '<= 0m' }, outputs: { out_tier: '0m' } },
+                    { id: 'rt3', inputs: { col_weight: '-' }, outputs: { out_tier: '0m' } }
+                  ]
+                }
+              },
+              {
+                id: 'node_subtotal',
+                type: 'expressionNode',
+                name: '5. 合计金额(渠道折后运费 + 阶梯费)',
+                config: {
+                  assignments: [
+                    { targetField: 'subtotal', expression: 'node_calc_base.channelDiscounted + node_tier.tierFee' }
+                  ]
+                }
+              },
+              {
+                id: 'node_amount_discount',
+                type: 'decisionTable',
+                name: '6. 按金额打折(满减阶梯)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_subtotal', label: '合计金额', expr: 'node_subtotal.subtotal' }],
+                  outputs: [
+                    { id: 'out_amount_rate', label: '金额折扣率', field: 'amountRate' },
+                    { id: 'out_amount_rule', label: '金额折扣说明', field: 'amountRule' }
+                  ],
+                  rows: [
+                    {
+                      id: 'rd1',
+                      inputs: { col_subtotal: '>= 300m' },
+                      outputs: { out_amount_rate: '0.85m', out_amount_rule: '"满300-85折"' }
+                    },
+                    {
+                      id: 'rd2',
+                      inputs: { col_subtotal: '>= 200m' },
+                      outputs: { out_amount_rate: '0.90m', out_amount_rule: '"满200-9折"' }
+                    },
+                    {
+                      id: 'rd3',
+                      inputs: { col_subtotal: '>= 100m' },
+                      outputs: { out_amount_rate: '0.95m', out_amount_rule: '"满100-95折"' }
+                    },
+                    {
+                      id: 'rd4',
+                      inputs: { col_subtotal: '-' },
+                      outputs: { out_amount_rate: '1.0m', out_amount_rule: '"未满100-不打折"' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_final',
+                type: 'expressionNode',
+                name: '7. 最终金额与节省',
+                config: {
+                  assignments: [
+                    { targetField: 'finalAmount', expression: 'Math.Round(node_subtotal.subtotal * node_amount_discount.amountRate, 2)' },
+                    { targetField: 'savedAmount', expression: 'Math.Round(node_subtotal.subtotal - finalAmount, 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: [
+                    'node_promo.promoType',
+                    'node_channel.channelRule',
+                    'node_channel.discountRate',
+                    'node_calc_base.baseFee',
+                    'node_calc_base.channelDiscounted',
+                    'node_tier.tierFee',
+                    'node_subtotal.subtotal',
+                    'node_amount_discount.amountRule',
+                    'node_amount_discount.amountRate',
+                    'node_final.savedAmount',
+                    'node_final.finalAmount'
+                  ]
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_promo' },
+              { source: 'node_input', target: 'node_channel' },
+              { source: 'node_input', target: 'node_calc_base' },
+              { source: 'node_input', target: 'node_tier' },
+              { source: 'node_channel', target: 'node_calc_base' },
+              { source: 'node_calc_base', target: 'node_subtotal' },
+              { source: 'node_tier', target: 'node_subtotal' },
+              { source: 'node_subtotal', target: 'node_amount_discount' },
+              { source: 'node_subtotal', target: 'node_final' },
+              { source: 'node_amount_discount', target: 'node_final' },
+              { source: 'node_promo', target: 'node_output' },
+              { source: 'node_final', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'template-tier',
+          name: '模板计费（阶梯参数外置 params）',
+          description: '演示规则模板：阶梯定义 tierSpec 与最低消费 minFee 声明在顶层 parameters 中，表达式通过 params.tierSpec / params.minFee 引用；未在“规则参数”中传入时使用默认值，传入则覆盖。',
+          graph: {
+            parameters: [
+              {
+                key: 'tierSpec',
+                label: '阶梯定义',
+                type: 'string',
+                defaultValue: '0-1:3.0, 1-5:1.5, 5-9999:1.0',
+                description: '超额累进阶梯，格式 起-止:费率，区间左闭右开且从 0 开始连续'
+              },
+              {
+                key: 'minFee',
+                label: '最低消费',
+                type: 'number',
+                defaultValue: 6.0,
+                description: '最终阶梯费不低于该金额'
+              }
+            ],
+            nodes: [
+              {
+                id: 'node_input',
+                type: 'inputNode',
+                name: '输入参数',
+                config: {
+                  inputSchema: [
+                    { key: 'weight', label: '计费重量(kg)', type: 'number' }
+                  ]
+                }
+              },
+              {
+                id: 'node_tier',
+                type: 'expressionNode',
+                name: '1. 模板阶梯计费(参数外置)',
+                config: {
+                  assignments: [
+                    { targetField: 'tierFee', expression: 'fn.CalcProgressiveTier(input.weight, params.tierSpec)' },
+                    { targetField: 'finalFee', expression: 'Math.Round(Math.Max(tierFee, params.minFee), 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: { outputFields: ['node_tier.tierFee', 'node_tier.finalFee'] }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_tier' },
+              { source: 'node_tier', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'progressive',
+          name: '阶梯计费（超额累进 + 最低消费）',
+          description: '按重量用 fn.CalcProgressiveTier 计算超额累进阶梯费，再经 Math.Max 保底 6 元并四舍五入。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_tier',
+                type: 'decisionTable',
+                name: '1. 阶梯费(超额累进)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_weight', label: '计费重', expr: 'input.weight' }],
+                  outputs: [{ id: 'out_tier', label: '阶梯费', field: 'tierFee' }],
+                  rows: [
+                    {
+                      id: 'rt1',
+                      inputs: { col_weight: '>= 0m' },
+                      outputs: { out_tier: 'fn.CalcProgressiveTier(input.weight, "0-1:4.0, 1-3:2.5, 3-9999:1.5")' }
+                    },
+                    {
+                      id: 'rt2',
+                      inputs: { col_weight: '-' },
+                      outputs: { out_tier: '0m' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_floor',
+                type: 'expressionNode',
+                name: '2. 最低消费与舍入',
+                config: {
+                  assignments: [
+                    { targetField: 'raw', expression: 'node_tier.tierFee' },
+                    { targetField: 'withFloor', expression: 'Math.Max(raw, 6.0m)' },
+                    { targetField: 'finalFee', expression: 'Math.Round(withFloor, 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: ['node_tier.tierFee', 'node_floor.raw', 'node_floor.withFloor', 'node_floor.finalFee']
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_tier' },
+              { source: 'node_tier', target: 'node_floor' },
+              { source: 'node_floor', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'channel',
+          name: '渠道折扣（FIRST 分支 + 表达式折算）',
+          description: '按快递渠道匹配 FIRST 协议折扣率，再计算面价、渠道价与促销折上折。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_channel',
+                type: 'decisionTable',
+                name: '1. 渠道协议价(FIRST)',
+                config: {
+                  hitPolicy: 'FIRST',
+                  inputs: [{ id: 'col_carrier', label: '快递渠道', expr: 'input.carrier' }],
+                  outputs: [
+                    { id: 'out_rate', label: '折扣率', field: 'discountRate' },
+                    { id: 'out_name', label: '渠道组', field: 'channelName' }
+                  ],
+                  rows: [
+                    { id: 'rc1', inputs: { col_carrier: '== "YTO"' }, outputs: { out_rate: '0.90m', out_name: '"圆通-协议价"' } },
+                    { id: 'rc2', inputs: { col_carrier: '== "SF"' }, outputs: { out_rate: '0.85m', out_name: '"顺丰-协议价"' } },
+                    { id: 'rc3', inputs: { col_carrier: '== "ZTO"' }, outputs: { out_rate: '0.95m', out_name: '"中通-协议价"' } },
+                    { id: 'rc4', inputs: { col_carrier: '-' }, outputs: { out_rate: '1.00m', out_name: '"其他渠道-标准价"' } }
+                  ]
+                }
+              },
+              {
+                id: 'node_calc',
+                type: 'expressionNode',
+                name: '2. 渠道价与促销折算',
+                config: {
+                  assignments: [
+                    { targetField: 'listPrice', expression: 'input.weight * 3.0m' },
+                    { targetField: 'channelPrice', expression: 'Math.Round(listPrice * node_channel.discountRate, 2)' },
+                    { targetField: 'promoPrice', expression: 'input.isPromo ? Math.Round(channelPrice * 0.9m, 2) : channelPrice' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: [
+                    'node_channel.channelName',
+                    'node_channel.discountRate',
+                    'node_calc.listPrice',
+                    'node_calc.channelPrice',
+                    'node_calc.promoPrice'
+                  ]
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_channel' },
+              { source: 'node_channel', target: 'node_calc' },
+              { source: 'node_calc', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'addon',
+          name: '附加费叠加（COLLECT + SumField + 封顶）',
+          description: 'COLLECT 多条附加费同时命中，用 fn.SumField 汇总后上限 20 元，再与基础运费相加。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_addon',
+                type: 'decisionTable',
+                name: '1. 附加费(COLLECT 叠加)',
+                config: {
+                  hitPolicy: 'COLLECT',
+                  inputs: [{ id: 'col_cond', label: '触发条件', expr: '' }],
+                  outputs: [{ id: 'out_fee', label: '附加费', field: 'fee' }],
+                  rows: [
+                    { id: 'ra1', inputs: { col_cond: 'fn.ContainsAny(input.skus, "SKU_COLD")' }, outputs: { out_fee: '5.0m' } },
+                    { id: 'ra2', inputs: { col_cond: 'input.province == "西藏"' }, outputs: { out_fee: '8.0m' } },
+                    { id: 'ra3', inputs: { col_cond: 'input.weight > 20m' }, outputs: { out_fee: '10.0m' } }
+                  ]
+                }
+              },
+              {
+                id: 'node_calc',
+                type: 'expressionNode',
+                name: '2. 附加费汇总与封顶',
+                config: {
+                  assignments: [
+                    { targetField: 'addonSum', expression: 'fn.SumField(node_addon, "fee")' },
+                    { targetField: 'addonCapped', expression: 'Math.Min(addonSum, 20.0m)' },
+                    { targetField: 'baseFee', expression: 'Math.Round(input.weight * 1.5m, 2)' },
+                    { targetField: 'totalFee', expression: 'Math.Round(baseFee + addonCapped, 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: [
+                    'node_addon.fee',
+                    'node_calc.addonSum',
+                    'node_calc.addonCapped',
+                    'node_calc.baseFee',
+                    'node_calc.totalFee'
+                  ]
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_addon' },
+              { source: 'node_addon', target: 'node_calc' },
+              { source: 'node_calc', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'member',
+          name: '会员促销（条件表达式管道）',
+          description: '用表达式节点实现 VIP 判定、大促折扣、会员叠加减免与下限归零。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_promo',
+                type: 'expressionNode',
+                name: '1. 会员促销计算',
+                config: {
+                  assignments: [
+                    { targetField: 'vip', expression: 'fn.ContainsAny(input.skus, "SKU_VIP")' },
+                    { targetField: 'gross', expression: 'input.weight * 4.0m' },
+                    { targetField: 'promoDiscount', expression: 'input.isPromo ? Math.Round(gross * 0.2m, 2) : 0m' },
+                    { targetField: 'vipDiscount', expression: 'vip ? Math.Min(Math.Round(gross * 0.1m, 2), 3.0m) : 0m' },
+                    { targetField: 'payable', expression: 'Math.Max(gross - promoDiscount - vipDiscount, 0m)' },
+                    { targetField: 'roundedPayable', expression: 'Math.Round(payable, 2)' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: {
+                  outputFields: [
+                    'node_promo.gross',
+                    'node_promo.promoDiscount',
+                    'node_promo.vipDiscount',
+                    'node_promo.payable',
+                    'node_promo.roundedPayable'
+                  ]
+                }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_promo' },
+              { source: 'node_promo', target: 'node_output' }
+            ]
+          }
+        },
+        {
+          id: 'broken',
+          name: '非法规则（校验错误示例）',
+          description: '故意包含非法命中策略、比较符列缺 expr、空输出单元格、保留/重复 targetField、语法错误与非法输出路径，用于测试校验结果展示。',
+          graph: {
+            nodes: [
+              { id: 'node_input', type: 'inputNode', name: '输入参数', config: { inputSchema: COMMON_SCHEMA } },
+              {
+                id: 'node_dt',
+                type: 'decisionTable',
+                name: '1. 有问题的决策表',
+                config: {
+                  hitPolicy: 'UNKNOWN',
+                  inputs: [{ id: 'col_weight', label: '计费重', expr: '' }],
+                  outputs: [{ id: 'out_fee', label: '费用', field: 'fee' }],
+                  rows: [
+                    {
+                      id: 'rb1',
+                      inputs: { col_weight: '> 5m' },
+                      outputs: { out_fee: '-' }
+                    }
+                  ]
+                }
+              },
+              {
+                id: 'node_expr',
+                type: 'expressionNode',
+                name: '2. 有问题的表达式',
+                config: {
+                  assignments: [
+                    { targetField: 'input', expression: '1 +' },
+                    { targetField: 'dup', expression: '2m' },
+                    { targetField: 'dup', expression: '3m' }
+                  ]
+                }
+              },
+              {
+                id: 'node_output',
+                type: 'outputNode',
+                name: '最终输出',
+                config: { outputFields: ['node_dt.missingField', 'ghost.x'] }
+              }
+            ],
+            edges: [
+              { source: 'node_input', target: 'node_dt' },
+              { source: 'node_input', target: 'node_expr' },
+              { source: 'node_dt', target: 'node_output' },
+              { source: 'node_expr', target: 'node_output' }
+            ]
+          }
+        }
+      ];
+
+      const TEST_DOCS = [
+        {
+          id: 'promo-yto-vip',
+          name: '大促·圆通 VIP 单',
+          description: '触发大促圆通分支（r1），同时带 VIP 商品标签。',
+          input: { isPromo: true, carrier: 'YTO', skus: ['SKU_VIP'], weight: 3.5, province: '浙江' }
+        },
+        {
+          id: 'promo-other',
+          name: '大促·其他渠道普通单',
+          description: '非圆通、无 VIP 标签；大促规则落入通用价（r3）。',
+          input: { isPromo: true, carrier: 'SF', skus: ['SKU_NORMAL'], weight: 1.5, province: '浙江' }
+        },
+        {
+          id: 'daily-standard',
+          name: '日常标准单',
+          description: '非大促，命中日常兜底分支，无附加费。',
+          input: { isPromo: false, carrier: 'YTO', skus: [], weight: 2, province: '浙江' }
+        },
+        {
+          id: 'addon-tibet',
+          name: '多附加费·西藏冷链单',
+          description: 'COLLECT 双命中：冷链商品 SKU_COLD + 西藏偏远地区。',
+          input: { isPromo: false, carrier: 'YTO', skus: ['SKU_COLD'], weight: 10, province: '西藏' }
+        },
+        {
+          id: 'heavy-promo',
+          name: '超重·大促叠加单',
+          description: '超重 + 冷链 + 偏远，三个附加费全命中并触发封顶。',
+          input: { isPromo: true, carrier: 'ZTO', skus: ['SKU_VIP', 'SKU_COLD'], weight: 60, province: '西藏' }
+        },
+        {
+          id: 'zero-weight',
+          name: '零重量异常单',
+          description: 'weight = 0：基准样例会触发 EXPR_TYPE 运行时错误，用于测试错误定位展示。',
+          input: { isPromo: false, carrier: 'SF', skus: [], weight: 0, province: '浙江' }
+        },
+        {
+          id: 'complex-promo-yto',
+          name: '复杂规则·大促圆通超重单',
+          description: '大促圆通 9 折；重量 40kg 阶梯费 44 元；合计 152 元触发满 100 打 95 折，最终 144.4 元。',
+          input: { isPromo: true, carrier: 'YTO', skus: ['SKU_VIP'], weight: 40, province: '浙江' }
+        },
+        {
+          id: 'complex-normal-zto',
+          name: '复杂规则·非大促中通超重单',
+          description: '非大促中通 85 折；重量 100kg 阶梯费 104 元；合计 359 元触发满 300 打 85 折，最终 305.15 元。',
+          input: { isPromo: false, carrier: 'ZTO', skus: ['SKU_COLD'], weight: 100, province: '浙江' }
+        },
+        {
+          id: 'template-weight35',
+          name: '模板规则·3.5kg（默认参数）',
+          description: '使用模板默认 tierSpec（6.75 元）且高于默认最低消费 6 元，finalFee = 6.75。',
+          input: { weight: 3.5 }
+        },
+        {
+          id: 'template-weight1',
+          name: '模板规则·1kg（触发最低消费）',
+          description: '阶梯费 3 元低于最低消费 6 元，finalFee 取 6 元。',
+          input: { weight: 1 }
+        },
+        {
+          id: 'complex-promo-other',
+          name: '复杂规则·大促其他渠道单',
+          description: '大促非圆通渠道不变；重量 30kg；合计 124 元触发满 100 打 95 折，最终 117.8 元。',
+          input: { isPromo: true, carrier: 'SF', skus: [], weight: 30, province: '浙江' }
+        },
+        {
+          id: 'complex-normal-other',
+          name: '复杂规则·非大促其他渠道单',
+          description: '非大促非中通渠道不变；重量 10kg；合计 44 元未满 100 不打折，最终 44 元。',
+          input: { isPromo: false, carrier: 'SF', skus: [], weight: 10, province: '浙江' }
+        }
+      ];
+
+      const graphTextarea = document.getElementById('graph-json');
+      const inputTextarea = document.getElementById('input-json');
+      const paramsTextarea = document.getElementById('params-json');
+      const ruleNameTag = document.getElementById('rule-name');
+      const docNameTag = document.getElementById('doc-name');
+      const ruleDesc = document.getElementById('rule-desc');
+      const docDesc = document.getElementById('doc-desc');
+      const ruleButtons = document.getElementById('rule-buttons');
+      const docButtons = document.getElementById('doc-buttons');
+      const resultBox = document.getElementById('result');
+      const statusEl = document.getElementById('status');
+      const validateBtn = document.getElementById('btn-validate');
+      const simulateBtn = document.getElementById('btn-simulate');
+      const randomDocBtn = document.getElementById('random-doc');
+
+      let activeRuleId = null;
+      let activeDocId = null;
+      let busy = false;
+
+      function esc(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+      }
+
+      function setStatus(text, isError) {
+        statusEl.textContent = text || '';
+        statusEl.className = isError ? 'error' : '';
+      }
+
+      function clearResult() {
+        resultBox.innerHTML = '<div class="empty">点击“校验规则”或“仿真执行”查看结果。</div>';
+      }
+
+      function defaultParamsFromGraph(graph) {
+        const result = {};
+        const params = Array.isArray(graph && graph.parameters) ? graph.parameters : [];
+        params.forEach(function (parameter) {
+          if (!parameter || typeof parameter.key !== 'string' || !parameter.key) return;
+          result[parameter.key] = Object.prototype.hasOwnProperty.call(parameter, 'defaultValue')
+            ? parameter.defaultValue
+            : null;
+        });
+        return result;
+      }
+
+      function selectRule(id) {
+        const template = RULE_TEMPLATES.find(function (item) { return item.id === id; });
+        if (!template) return;
+        activeRuleId = id;
+        graphTextarea.value = JSON.stringify(template.graph, null, 2);
+        paramsTextarea.value = JSON.stringify(defaultParamsFromGraph(template.graph), null, 2);
+        ruleNameTag.textContent = template.name;
+        ruleDesc.innerHTML = '<strong>当前规则：</strong>' + esc(template.description);
+        ruleButtons.querySelectorAll('button').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-rule-id') === id);
+        });
+        clearResult();
+        setStatus('已生成规则：' + template.name, false);
+      }
+
+      function selectDoc(id) {
+        const doc = TEST_DOCS.find(function (item) { return item.id === id; });
+        if (!doc) return;
+        activeDocId = id;
+        inputTextarea.value = JSON.stringify(doc.input, null, 2);
+        docNameTag.textContent = doc.name;
+        docDesc.innerHTML = '<strong>当前单据：</strong>' + esc(doc.description);
+        docButtons.querySelectorAll('button').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-doc-id') === id);
+        });
+        clearResult();
+        setStatus('已生成测试单据：' + doc.name, false);
+      }
+
+      function renderButtons() {
+        RULE_TEMPLATES.forEach(function (template) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = template.name;
+          btn.setAttribute('data-rule-id', template.id);
+          btn.addEventListener('click', function () { selectRule(template.id); });
+          ruleButtons.appendChild(btn);
+        });
+        TEST_DOCS.forEach(function (doc) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = doc.name;
+          btn.setAttribute('data-doc-id', doc.id);
+          btn.addEventListener('click', function () { selectDoc(doc.id); });
+          docButtons.appendChild(btn);
+        });
+      }
+
+      // ---- random test document ----
+      const RANDOM_CARRIERS = ['YTO', 'SF', 'ZTO', 'DBL'];
+      const RANDOM_SKUS = ['SKU_VIP', 'SKU_COLD', 'SKU_NORMAL'];
+      const RANDOM_PROVINCES = ['浙江', '西藏', '北京', '广东', '新疆'];
+
+      function pick(list) {
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function randomSubset(list) {
+        return list.filter(function () { return Math.random() < 0.45; });
+      }
+
+      function currentInputSchema() {
+        try {
+          const parsed = JSON.parse(graphTextarea.value);
+          const nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
+          const inputNode = nodes.find(function (node) { return node && node.type === 'inputNode'; });
+          const schema = inputNode && inputNode.config && inputNode.config.inputSchema;
+          if (Array.isArray(schema) && schema.length > 0) return schema;
+        } catch (error) {
+          // 规则 JSON 非法时退回公共字段
+        }
+        return COMMON_SCHEMA;
+      }
+
+      function randomValueFor(field) {
+        const key = field.key;
+        if (key === 'isPromo') return Math.random() < 0.5;
+        if (key === 'carrier') return pick(RANDOM_CARRIERS);
+        if (key === 'skus') return randomSubset(RANDOM_SKUS);
+        if (key === 'province') return pick(RANDOM_PROVINCES);
+        if (key === 'weight') {
+          const preset = [0, 0.5, 1, 2, 3.5, 6, 12, 22, 35, 60];
+          return Math.random() < 0.7 ? pick(preset) : Math.round(Math.random() * 400) / 10;
+        }
+        switch (field.type) {
+          case 'boolean':
+            return Math.random() < 0.5;
+          case 'number':
+            return Math.round(Math.random() * 1000) / 10;
+          case 'string[]':
+            return randomSubset(['A', 'B', 'C']);
+          case 'string':
+          default:
+            return key + '_' + Math.floor(Math.random() * 100);
+        }
+      }
+
+      function generateRandomDoc() {
+        const schema = currentInputSchema();
+        const input = {};
+        schema.forEach(function (field) {
+          if (!field || !field.key) return;
+          input[field.key] = randomValueFor(field);
+        });
+        activeDocId = null;
+        inputTextarea.value = JSON.stringify(input, null, 2);
+        docNameTag.textContent = '随机单据';
+        docDesc.innerHTML = '<strong>随机生成：</strong>按当前规则的 inputSchema 随机填入测试数据。';
+        docButtons.querySelectorAll('button').forEach(function (btn) { btn.classList.remove('active'); });
+        clearResult();
+        setStatus('已随机生成测试单据（共 ' + Object.keys(input).length + ' 个字段）', false);
+      }
+
+      // ---- API calls ----
+      async function callApi(path, body) {
+        const response = await fetch('/api/rule-engine/' + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        let data = null;
+        try { data = await response.json(); } catch (error) { data = null; }
+        if (!response.ok) {
+          const message = (data && data.message) ? data.message : ('HTTP ' + response.status);
+          const err = new Error(message);
+          err.code = data && data.code;
+          err.status = response.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function parseTextarea(textarea, label) {
+        try {
+          const parsed = JSON.parse(textarea.value);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error(label + ' 必须是 JSON 对象。');
+          }
+          return parsed;
+        } catch (error) {
+          throw new Error(label + ' JSON 解析失败：' + error.message);
+        }
+      }
+
+      function renderValidation(result) {
+        const issues = Array.isArray(result.issues) ? result.issues : [];
+        const errors = issues.filter(function (issue) { return issue.severity === 'error'; }).length;
+        const warnings = issues.length - errors;
+        let html = '<div class="chips">';
+        html += '<span class="chip ' + (result.valid ? 'ok' : 'fail') + '">' + (result.valid ? '校验通过' : '校验未通过') + '</span>';
+        html += '<span class="chip ' + (errors > 0 ? 'fail' : 'info') + '">错误 ' + errors + '</span>';
+        html += '<span class="chip ' + (warnings > 0 ? 'warn' : 'info') + '">警告 ' + warnings + '</span>';
+        html += '</div>';
+        if (issues.length === 0) {
+          html += '<div class="empty">没有发现问题。</div>';
+          return html;
+        }
+        html += '<div class="issue-list">';
+        issues.forEach(function (issue) {
+          const isError = issue.severity === 'error';
+          const loc = [];
+          if (issue.nodeId) loc.push('节点 ' + issue.nodeId);
+          if (issue.rowId) loc.push('行 ' + issue.rowId);
+          if (issue.columnId) loc.push('列 ' + issue.columnId);
+          if (issue.assignment) loc.push('赋值 ' + issue.assignment);
+          if (issue.paramKey) loc.push('参数 ' + issue.paramKey);
+          html += '<div class="issue ' + (isError ? 'error' : 'warning') + '">';
+          html += '<div><span class="issue-code">' + esc(issue.code) + '</span>' + (isError ? '' : ' <span class="chip warn">警告</span>');
+          if (loc.length > 0) html += '<span class="issue-loc">' + esc(loc.join(' / ')) + '</span>';
+          html += '</div>';
+          html += '<div class="issue-msg">' + esc(issue.message) + '</div>';
+          html += '</div>';
+        });
+        html += '</div>';
+        return html;
+      }
+
+      function renderSimulation(sim) {
+        const traces = Array.isArray(sim.trace) ? sim.trace.slice().sort(function (a, b) { return a.order - b.order; }) : [];
+        let html = '<div class="chips">';
+        html += '<span class="chip ' + (sim.success ? 'ok' : 'fail') + '">' + (sim.success ? '执行成功' : '执行失败') + '</span>';
+        html += '<span class="chip info">耗时 ' + Number(sim.elapsedMs || 0).toFixed(2) + ' ms</span>';
+        html += '<span class="chip info">执行节点 ' + traces.length + '</span>';
+        html += '</div>';
+
+        if (sim.error) {
+          html += '<div class="error-box">';
+          html += '<div><span class="error-code">' + esc(sim.error.code) + '</span>' + esc(sim.error.message) + '</div>';
+          const loc = [];
+          if (sim.error.nodeId) loc.push('nodeId: ' + sim.error.nodeId);
+          if (sim.error.rowId) loc.push('rowId: ' + sim.error.rowId);
+          if (sim.error.columnId) loc.push('columnId: ' + sim.error.columnId);
+          if (sim.error.assignment) loc.push('assignment: ' + sim.error.assignment);
+          if (sim.error.paramKey) loc.push('paramKey: ' + sim.error.paramKey);
+          if (loc.length > 0) {
+            html += '<div class="loc-chips">';
+            loc.forEach(function (item) { html += '<span class="loc-chip">' + esc(item) + '</span>'; });
+            html += '</div>';
+          }
+          html += '</div>';
+        }
+
+        html += '<div><div class="block-title">输出（output）</div><pre class="json">' + esc(JSON.stringify(sim.output == null ? null : sim.output, null, 2)) + '</pre></div>';
+
+        html += '<div><div class="block-title">节点轨迹（trace）</div>';
+        if (traces.length === 0) {
+          html += '<div class="empty">没有可展示的执行节点。</div>';
+        } else {
+          html += '<div class="trace-list">';
+          traces.forEach(function (trace) {
+            html += '<div class="trace ' + (trace.success ? 'ok' : 'fail') + '">';
+            html += '<div class="trace-head">';
+            html += '<span class="trace-order">#' + trace.order + '</span>';
+            html += '<span class="chip ' + (trace.success ? 'ok' : 'fail') + '">' + (trace.success ? '成功' : '失败') + '</span>';
+            html += '<span class="trace-name">' + esc(trace.name || trace.nodeId) + '</span>';
+            html += '<span class="trace-id">' + esc(trace.nodeId) + (trace.type ? ' · ' + esc(trace.type) : '') + '</span>';
+            html += '<span class="chip info">' + Number(trace.elapsedMs || 0).toFixed(2) + ' ms</span>';
+            if (trace.hitRowIndex !== null && trace.hitRowIndex !== undefined) {
+              const rowId = trace.hitRowIds && trace.hitRowIds.length > 0 ? '（' + trace.hitRowIds[0] + '）' : '';
+              html += '<span class="chip ok">命中行 #' + (trace.hitRowIndex + 1) + esc(rowId) + '</span>';
+            } else if (trace.hitRowIds && trace.hitRowIds.length > 0) {
+              html += '<span class="chip ok">命中行：' + esc(trace.hitRowIds.join(', ')) + '</span>';
+            }
+            html += '</div>';
+            if (trace.error) {
+              html += '<div class="trace-error">' + esc(trace.error) + '</div>';
+            }
+            html += '<details><summary>输出快照</summary><pre class="json">' + esc(JSON.stringify(trace.output == null ? null : trace.output, null, 2)) + '</pre></details>';
+            html += '</div>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function renderRequestError(error) {
+        let html = '<div class="error-box">';
+        html += '<div><span class="error-code">' + esc(error.code || 'REQUEST_FAILED') + '</span>' + esc(error.message) + '</div>';
+        if (error.status) {
+          html += '<div class="loc-chips"><span class="loc-chip">HTTP ' + esc(error.status) + '</span></div>';
+        }
+        html += '</div>';
+        return html;
+      }
+
+      async function runValidate() {
+        if (busy) return;
+        let graph;
+        try {
+          graph = parseTextarea(graphTextarea, '规则 JSON');
+        } catch (error) {
+          resultBox.innerHTML = renderRequestError(error);
+          setStatus(error.message, true);
+          return;
+        }
+        busy = true;
+        validateBtn.disabled = true;
+        simulateBtn.disabled = true;
+        setStatus('正在校验规则…', false);
+        try {
+          const result = await callApi('validate', { graph: graph });
+          resultBox.innerHTML = renderValidation(result);
+          const errors = (result.issues || []).filter(function (issue) { return issue.severity === 'error'; }).length;
+          setStatus(result.valid ? '校验通过' + (errors ? '' : '') : '校验失败：' + errors + ' 个错误', !result.valid);
+        } catch (error) {
+          resultBox.innerHTML = renderRequestError(error);
+          setStatus('校验请求失败：' + error.message, true);
+        } finally {
+          busy = false;
+          validateBtn.disabled = false;
+          simulateBtn.disabled = false;
+        }
+      }
+
+      async function runSimulate() {
+        if (busy) return;
+        let graph;
+        let input;
+        let params;
+        try {
+          graph = parseTextarea(graphTextarea, '规则 JSON');
+          input = parseTextarea(inputTextarea, '测试单据 JSON');
+          params = parseTextarea(paramsTextarea, '规则参数 JSON');
+        } catch (error) {
+          resultBox.innerHTML = renderRequestError(error);
+          setStatus(error.message, true);
+          return;
+        }
+        busy = true;
+        validateBtn.disabled = true;
+        simulateBtn.disabled = true;
+        setStatus('正在执行仿真…', false);
+        try {
+          const result = await callApi('simulate', { graph: graph, input: input, params: params });
+          resultBox.innerHTML = renderSimulation(result);
+          setStatus(result.success ? '仿真成功，耗时 ' + Number(result.elapsedMs || 0).toFixed(2) + ' ms' : '仿真失败：' + (result.error ? result.error.code + ' ' + result.error.message : '未知错误'), !result.success);
+        } catch (error) {
+          resultBox.innerHTML = renderRequestError(error);
+          setStatus('仿真请求失败：' + error.message, true);
+        } finally {
+          busy = false;
+          validateBtn.disabled = false;
+          simulateBtn.disabled = false;
+        }
+      }
+
+      renderButtons();
+      validateBtn.addEventListener('click', runValidate);
+      simulateBtn.addEventListener('click', runSimulate);
+      randomDocBtn.addEventListener('click', generateRandomDoc);
+
+      selectRule(RULE_TEMPLATES[0].id);
+      selectDoc(TEST_DOCS[0].id);
+    })();
+  </script>
+</body>
+</html>

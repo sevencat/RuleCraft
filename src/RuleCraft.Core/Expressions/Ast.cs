@@ -74,6 +74,54 @@ internal static class ExprSyntax
         }
     }
 
+    /// <summary>收集 <c>params.&lt;key&gt;</c> 引用的参数 key。</summary>
+    public static void CollectParamRefs(Expr expr, Action<string> onParam)
+    {
+        switch (expr)
+        {
+            case LiteralExpr:
+            case NameExpr:
+                break;
+            case MemberExpr member:
+                if (member.Target is NameExpr { Name: "params" })
+                {
+                    onParam(member.Member);
+                    break;
+                }
+
+                if (member.Target is NameExpr { Name: "fn" or "Math" })
+                {
+                    break;
+                }
+
+                CollectParamRefs(member.Target, onParam);
+                break;
+            case IndexExpr index:
+                CollectParamRefs(index.Target, onParam);
+                CollectParamRefs(index.Index, onParam);
+                break;
+            case UnaryExpr unary:
+                CollectParamRefs(unary.Operand, onParam);
+                break;
+            case BinaryExpr binary:
+                CollectParamRefs(binary.Left, onParam);
+                CollectParamRefs(binary.Right, onParam);
+                break;
+            case ConditionalExpr conditional:
+                CollectParamRefs(conditional.Condition, onParam);
+                CollectParamRefs(conditional.WhenTrue, onParam);
+                CollectParamRefs(conditional.WhenFalse, onParam);
+                break;
+            case CallExpr call:
+                foreach (var arg in call.Args)
+                {
+                    CollectParamRefs(arg, onParam);
+                }
+
+                break;
+        }
+    }
+
     public static void CollectCalls(Expr expr, Action<CallExpr> onCall)
     {
         switch (expr)

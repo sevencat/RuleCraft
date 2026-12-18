@@ -1,0 +1,227 @@
+{
+  "schemaVersion": "1.0",
+  "nodes": [
+    {
+      "id": "node_input",
+      "type": "inputNode",
+      "name": "输入参数",
+      "config": {
+        "inputSchema": [
+          { "key": "isPromo", "label": "是否大促", "type": "boolean" },
+          { "key": "carrier", "label": "快递渠道", "type": "string" },
+          { "key": "skus", "label": "商品标签列表", "type": "string[]" },
+          { "key": "weight", "label": "计费重量(kg)", "type": "number" },
+          { "key": "province", "label": "收货省份", "type": "string" }
+        ]
+      }
+    },
+    {
+      "id": "node_promo",
+      "type": "decisionTable",
+      "name": "1. 活动类型判定(大促/非大促)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_is_promo", "label": "是否大促", "expr": "input.isPromo" }
+        ],
+        "outputs": [
+          { "id": "out_promo_type", "label": "活动类型", "field": "promoType" }
+        ],
+        "rows": [
+          {
+            "id": "rp1",
+            "inputs": { "col_is_promo": "== true" },
+            "outputs": { "out_promo_type": "\"大促\"" }
+          },
+          {
+            "id": "rp2",
+            "inputs": { "col_is_promo": "== false" },
+            "outputs": { "out_promo_type": "\"非大促\"" }
+          },
+          {
+            "id": "rp3",
+            "inputs": { "col_is_promo": "-" },
+            "outputs": { "out_promo_type": "\"未知\"" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_channel",
+      "type": "decisionTable",
+      "name": "2. 渠道折扣率(大促圆通9折/非大促中通85折)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_promo", "label": "是否大促", "expr": "input.isPromo" },
+          { "id": "col_carrier", "label": "快递渠道", "expr": "input.carrier" }
+        ],
+        "outputs": [
+          { "id": "out_rate", "label": "渠道折扣率", "field": "discountRate" },
+          { "id": "out_rule", "label": "渠道规则", "field": "channelRule" }
+        ],
+        "rows": [
+          {
+            "id": "rc1",
+            "inputs": { "col_promo": "== true", "col_carrier": "== \"YTO\"" },
+            "outputs": { "out_rate": "0.9m", "out_rule": "\"大促-圆通9折\"" }
+          },
+          {
+            "id": "rc2",
+            "inputs": { "col_promo": "== true", "col_carrier": "-" },
+            "outputs": { "out_rate": "1.0m", "out_rule": "\"大促-其他渠道不变\"" }
+          },
+          {
+            "id": "rc3",
+            "inputs": { "col_promo": "== false", "col_carrier": "== \"ZTO\"" },
+            "outputs": { "out_rate": "0.85m", "out_rule": "\"非大促-中通85折\"" }
+          },
+          {
+            "id": "rc4",
+            "inputs": { "col_promo": "== false", "col_carrier": "-" },
+            "outputs": { "out_rate": "1.0m", "out_rule": "\"非大促-其他渠道不变\"" }
+          },
+          {
+            "id": "rc5",
+            "inputs": { "col_promo": "-", "col_carrier": "-" },
+            "outputs": { "out_rate": "1.0m", "out_rule": "\"兜底-原价\"" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_calc_base",
+      "type": "expressionNode",
+      "name": "3. 基础运费与渠道折扣",
+      "config": {
+        "assignments": [
+          { "targetField": "baseFee", "expression": "Math.Round(input.weight * 3.0m, 2)" },
+          { "targetField": "channelDiscounted", "expression": "Math.Round(baseFee * node_channel.discountRate, 2)" }
+        ]
+      }
+    },
+    {
+      "id": "node_tier",
+      "type": "decisionTable",
+      "name": "4. 阶梯定价(超额累进)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_weight", "label": "计费重", "expr": "input.weight" }
+        ],
+        "outputs": [
+          { "id": "out_tier", "label": "阶梯费", "field": "tierFee" }
+        ],
+        "rows": [
+          {
+            "id": "rt1",
+            "inputs": { "col_weight": "> 0m" },
+            "outputs": { "out_tier": "fn.CalcProgressiveTier(input.weight, \"0-1:3.0, 1-5:1.5, 5-9999:1.0\")" }
+          },
+          {
+            "id": "rt2",
+            "inputs": { "col_weight": "<= 0m" },
+            "outputs": { "out_tier": "0m" }
+          },
+          {
+            "id": "rt3",
+            "inputs": { "col_weight": "-" },
+            "outputs": { "out_tier": "0m" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_subtotal",
+      "type": "expressionNode",
+      "name": "5. 合计金额(渠道折后运费 + 阶梯费)",
+      "config": {
+        "assignments": [
+          { "targetField": "subtotal", "expression": "node_calc_base.channelDiscounted + node_tier.tierFee" }
+        ]
+      }
+    },
+    {
+      "id": "node_amount_discount",
+      "type": "decisionTable",
+      "name": "6. 按金额打折(满减阶梯)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_subtotal", "label": "合计金额", "expr": "node_subtotal.subtotal" }
+        ],
+        "outputs": [
+          { "id": "out_amount_rate", "label": "金额折扣率", "field": "amountRate" },
+          { "id": "out_amount_rule", "label": "金额折扣说明", "field": "amountRule" }
+        ],
+        "rows": [
+          {
+            "id": "rd1",
+            "inputs": { "col_subtotal": ">= 300m" },
+            "outputs": { "out_amount_rate": "0.85m", "out_amount_rule": "\"满300-85折\"" }
+          },
+          {
+            "id": "rd2",
+            "inputs": { "col_subtotal": ">= 200m" },
+            "outputs": { "out_amount_rate": "0.90m", "out_amount_rule": "\"满200-9折\"" }
+          },
+          {
+            "id": "rd3",
+            "inputs": { "col_subtotal": ">= 100m" },
+            "outputs": { "out_amount_rate": "0.95m", "out_amount_rule": "\"满100-95折\"" }
+          },
+          {
+            "id": "rd4",
+            "inputs": { "col_subtotal": "-" },
+            "outputs": { "out_amount_rate": "1.0m", "out_amount_rule": "\"未满100-不打折\"" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_final",
+      "type": "expressionNode",
+      "name": "7. 最终金额与节省",
+      "config": {
+        "assignments": [
+          { "targetField": "finalAmount", "expression": "Math.Round(node_subtotal.subtotal * node_amount_discount.amountRate, 2)" },
+          { "targetField": "savedAmount", "expression": "Math.Round(node_subtotal.subtotal - finalAmount, 2)" }
+        ]
+      }
+    },
+    {
+      "id": "node_output",
+      "type": "outputNode",
+      "name": "最终输出",
+      "config": {
+        "outputFields": [
+          "node_promo.promoType",
+          "node_channel.channelRule",
+          "node_channel.discountRate",
+          "node_calc_base.baseFee",
+          "node_calc_base.channelDiscounted",
+          "node_tier.tierFee",
+          "node_subtotal.subtotal",
+          "node_amount_discount.amountRule",
+          "node_amount_discount.amountRate",
+          "node_final.savedAmount",
+          "node_final.finalAmount"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    { "source": "node_input", "target": "node_promo" },
+    { "source": "node_input", "target": "node_channel" },
+    { "source": "node_input", "target": "node_calc_base" },
+    { "source": "node_input", "target": "node_tier" },
+    { "source": "node_channel", "target": "node_calc_base" },
+    { "source": "node_calc_base", "target": "node_subtotal" },
+    { "source": "node_tier", "target": "node_subtotal" },
+    { "source": "node_subtotal", "target": "node_amount_discount" },
+    { "source": "node_subtotal", "target": "node_final" },
+    { "source": "node_amount_discount", "target": "node_final" },
+    { "source": "node_promo", "target": "node_output" },
+    { "source": "node_final", "target": "node_output" }
+  ]
+}

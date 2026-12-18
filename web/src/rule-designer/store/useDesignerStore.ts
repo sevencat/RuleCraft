@@ -14,6 +14,7 @@ import type {
   RuleEdge,
   RuleGraph,
   RuleNode,
+  RuleParameter,
   SimulationResult,
   ValidationIssue,
   ValidationResult,
@@ -40,7 +41,9 @@ export interface DesignerStore {
   validationResult: Ref<ValidationResult | null>
   simulationResult: Ref<SimulationResult | null>
   simulationInput: Ref<string>
+  simulationParams: Ref<string>
   simulatorOpen: Ref<boolean>
+  parameters: ComputedRef<RuleParameter[]>
 
   effectivePositions: ComputedRef<Map<string, XYPosition>>
   hasValidationErrors: ComputedRef<boolean>
@@ -62,6 +65,7 @@ export interface DesignerStore {
   updateNodePosition: (id: string, position: XYPosition) => void
   renameNode: (id: string, name: string) => void
   updateNodeConfig: (id: string, config: Record<string, unknown>) => void
+  setParameters: (parameters: RuleParameter[]) => void
   selectNode: (id: string | null) => void
   selectEdge: (runtimeEdgeId: string | null) => void
   openDrawer: (id: string) => void
@@ -73,6 +77,7 @@ export interface DesignerStore {
   setValidationResult: (result: ValidationResult | null) => void
   setSimulationResult: (result: SimulationResult | null) => void
   setSimulationInput: (input: string) => void
+  setSimulationParams: (params: string) => void
   clearSimulation: () => void
   openSimulator: () => void
   closeSimulator: () => void
@@ -123,7 +128,12 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
   const validationResult = ref<ValidationResult | null>(null)
   const simulationResult = ref<SimulationResult | null>(null)
   const simulationInput = ref('{}')
+  const simulationParams = ref('{}')
   const simulatorOpen = ref(false)
+
+  const parameters = computed<RuleParameter[]>(() =>
+    Array.isArray(document.value.parameters) ? document.value.parameters : [],
+  )
 
   const validationErrorCount = computed(
     () => (validationResult.value?.issues ?? []).filter((issue) => issue.severity === 'error').length,
@@ -366,6 +376,17 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     dirty.value = true
   }
 
+  function setParameters(next: RuleParameter[]): void {
+    const doc = { ...document.value }
+    if (next.length === 0) {
+      delete doc.parameters
+    } else {
+      doc.parameters = next
+    }
+    document.value = doc
+    dirty.value = true
+  }
+
   function selectNode(id: string | null): void {
     selectedNodeId.value = id
     if (id !== null) {
@@ -395,6 +416,7 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     activeDrawerNodeId.value = null
     validationResult.value = null
     simulationResult.value = null
+    simulationParams.value = '{}'
     simulatorOpen.value = false
   }
 
@@ -450,6 +472,10 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     simulationInput.value = input
   }
 
+  function setSimulationParams(params: string): void {
+    simulationParams.value = params
+  }
+
   function clearSimulation(): void {
     simulationResult.value = null
   }
@@ -471,7 +497,9 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     validationResult,
     simulationResult,
     simulationInput,
+    simulationParams,
     simulatorOpen,
+    parameters,
     effectivePositions,
     hasValidationErrors,
     validationErrorCount,
@@ -491,6 +519,7 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     updateNodePosition,
     renameNode,
     updateNodeConfig,
+    setParameters,
     selectNode,
     selectEdge,
     openDrawer,
@@ -502,6 +531,7 @@ export function createDesignerStore(initial?: RuleGraph | null): DesignerStore {
     setValidationResult,
     setSimulationResult,
     setSimulationInput,
+    setSimulationParams,
     clearSimulation,
     openSimulator,
     closeSimulator,

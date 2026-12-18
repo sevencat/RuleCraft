@@ -35,6 +35,9 @@ function locationText(issue: ValidationIssue): string {
   if (issue.assignment) {
     parts.push(`赋值 ${issue.assignment}`)
   }
+  if (issue.paramKey) {
+    parts.push(`参数 ${issue.paramKey}`)
+  }
   return parts.join(' / ')
 }
 

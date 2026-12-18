@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0",
+  "parameters": [
+    {
+      "key": "tierSpec",
+      "label": "阶梯定义",
+      "type": "string",
+      "defaultValue": "0-1:3.0, 1-5:1.5, 5-9999:1.0",
+      "description": "超额累进阶梯，格式 起-止:费率，区间左闭右开且从 0 开始连续"
+    },
+    {
+      "key": "minFee",
+      "label": "最低消费",
+      "type": "number",
+      "defaultValue": 6.0,
+      "description": "最终阶梯费不低于该金额"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_input",
+      "type": "inputNode",
+      "name": "输入参数",
+      "config": {
+        "inputSchema": [
+          { "key": "weight", "label": "计费重量(kg)", "type": "number" }
+        ]
+      }
+    },
+    {
+      "id": "node_tier",
+      "type": "expressionNode",
+      "name": "1. 模板阶梯计费(参数外置)",
+      "config": {
+        "assignments": [
+          { "targetField": "tierFee", "expression": "fn.CalcProgressiveTier(input.weight, params.tierSpec)" },
+          { "targetField": "finalFee", "expression": "Math.Round(Math.Max(tierFee, params.minFee), 2)" }
+        ]
+      }
+    },
+    {
+      "id": "node_output",
+      "type": "outputNode",
+      "name": "最终输出",
+      "config": {
+        "outputFields": ["node_tier.tierFee", "node_tier.finalFee"]
+      }
+    }
+  ],
+  "edges": [
+    { "source": "node_input", "target": "node_tier" },
+    { "source": "node_tier", "target": "node_output" }
+  ]
+}

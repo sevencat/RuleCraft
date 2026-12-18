@@ -6,12 +6,14 @@ public sealed class CompiledRuleGraph
         RuleDocument document,
         IReadOnlyList<CompiledNode> topologicalOrder,
         IReadOnlyDictionary<string, CompiledNode> nodes,
-        CompiledOutputNode outputNode)
+        CompiledOutputNode outputNode,
+        IReadOnlyDictionary<string, CompiledRuleParameter>? parameters = null)
     {
         Document = document;
         TopologicalOrder = topologicalOrder;
         Nodes = nodes;
         OutputNode = outputNode;
+        Parameters = parameters ?? new Dictionary<string, CompiledRuleParameter>(StringComparer.Ordinal);
     }
 
     public RuleDocument Document { get; }
@@ -22,8 +24,30 @@ public sealed class CompiledRuleGraph
 
     public CompiledOutputNode OutputNode { get; }
 
+    /// <summary>规则参数声明（含已转换的默认值与必填标记），按 key 索引。</summary>
+    public IReadOnlyDictionary<string, CompiledRuleParameter> Parameters { get; }
+
     public IEnumerable<CompiledDecisionTableNode> DecisionTables =>
         TopologicalOrder.OfType<CompiledDecisionTableNode>();
+}
+
+public sealed class CompiledRuleParameter
+{
+    internal CompiledRuleParameter(string key, bool hasDefault, object? defaultValue, bool required)
+    {
+        Key = key;
+        HasDefault = hasDefault;
+        DefaultValue = defaultValue;
+        Required = required;
+    }
+
+    public string Key { get; }
+
+    public bool HasDefault { get; }
+
+    public object? DefaultValue { get; }
+
+    public bool Required { get; }
 }
 
 public abstract class CompiledNode

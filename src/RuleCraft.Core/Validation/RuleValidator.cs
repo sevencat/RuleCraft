@@ -1,8 +1,10 @@
+using System.Text.Json;
+
 namespace RuleCraft.Core;
 
 public sealed class RuleValidator
 {
-    private static readonly HashSet<string> ReservedNames = new(StringComparer.Ordinal) { "input", "fn", "Math" };
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.Ordinal) { "input", "fn", "Math", "params" };
 
     private delegate void IssueReporter(
         string code,
@@ -10,13 +12,14 @@ public sealed class RuleValidator
         string? nodeId = null,
         string? rowId = null,
         string? columnId = null,
-        string? assignment = null);
+        string? assignment = null,
+        string? paramKey = null);
 
     public ValidationResult Validate(RuleDocument doc)
     {
         var errors = new List<ValidationIssue>();
 
-        void Add(string severity, string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null)
+        void Add(string severity, string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null, string? paramKey = null)
         {
             errors.Add(new ValidationIssue
             {
@@ -27,18 +30,56 @@ public sealed class RuleValidator
                 RowId = rowId,
                 ColumnId = columnId,
                 Assignment = assignment,
+                ParamKey = paramKey,
             });
         }
 
-        void Err(string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null) =>
-            Add(ValidationSeverity.Error, code, message, nodeId, rowId, columnId, assignment);
+        void Err(string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null, string? paramKey = null) =>
+            Add(ValidationSeverity.Error, code, message, nodeId, rowId, columnId, assignment, paramKey);
 
-        void Warn(string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null) =>
-            Add(ValidationSeverity.Warning, code, message, nodeId, rowId, columnId, assignment);
+        void Warn(string code, string message, string? nodeId = null, string? rowId = null, string? columnId = null, string? assignment = null, string? paramKey = null) =>
+            Add(ValidationSeverity.Warning, code, message, nodeId, rowId, columnId, assignment, paramKey);
 
         if (!string.Equals(doc.EffectiveSchemaVersion, RuleDocument.CurrentSchemaVersion, StringComparison.Ordinal))
         {
             Err("SCHEMA_VERSION_UNSUPPORTED", $"不支持的 schemaVersion '{doc.EffectiveSchemaVersion}'，当前支持 {RuleDocument.CurrentSchemaVersion}。");
+        }
+
+        // 规则参数（模板变量）声明：key 唯一、为合法标识符、不与保留名冲突，默认值必须可转换为执行值。
+        var parameterKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var parameter in doc.Parameters ?? Array.Empty<RuleParameter>())
+        {
+            var key = parameter.Key?.Trim() ?? string.Empty;
+            if (key.Length == 0)
+            {
+                Err("PARAM_KEY_REQUIRED", "规则参数缺少 key。", paramKey: null);
+                continue;
+            }
+
+            if (ReservedNames.Contains(key))
+            {
+                Err("PARAM_KEY_RESERVED", $"规则参数 key '{key}' 与保留名冲突。", paramKey: key);
+            }
+            else if (!IsValidIdentifier(key))
+            {
+                Err("PARAM_KEY_INVALID", $"规则参数 key '{key}' 只能包含字母、数字、下划线且不能以数字开头。", paramKey: key);
+            }
+            else if (!parameterKeys.Add(key))
+            {
+                Err("PARAM_KEY_DUPLICATE", $"规则参数 key '{key}' 重复。", paramKey: key);
+            }
+
+            if (parameter.DefaultValue is { } defaultValue && defaultValue.ValueKind != JsonValueKind.Undefined)
+            {
+                try
+                {
+                    RuleValueConverter.FromJsonElement(defaultValue);
+                }
+                catch (RuleExecutionException ex)
+                {
+                    Err("PARAM_DEFAULT_INVALID", $"规则参数 '{key}' 的默认值无效：{ex.Message}", paramKey: key.Length > 0 ? key : null);
+                }
+            }
         }
 
         var nodeById = new Dictionary<string, RuleNode>(StringComparer.Ordinal);
@@ -170,10 +211,10 @@ public sealed class RuleValidator
                     ValidateInputNode(node, Err);
                     break;
                 case NodeTypes.DecisionTable:
-                    ValidateDecisionTable(node, nodeById, ancestorSet, Err, Warn);
+                    ValidateDecisionTable(node, nodeById, ancestorSet, parameterKeys, Err, Warn);
                     break;
                 case NodeTypes.Expression:
-                    ValidateExpressionNode(node, nodeById, ancestorSet, Err);
+                    ValidateExpressionNode(node, nodeById, ancestorSet, parameterKeys, Err);
                     break;
                 case NodeTypes.Output:
                     ValidateOutputNode(node, nodeById, ancestorSet, Err);
@@ -284,6 +325,7 @@ public sealed class RuleValidator
         RuleNode node,
         IReadOnlyDictionary<string, RuleNode> nodeById,
         HashSet<string>? ancestors,
+        IReadOnlySet<string> parameterKeys,
         IssueReporter err,
         IssueReporter warn)
     {
@@ -321,7 +363,7 @@ public sealed class RuleValidator
             }
             else if (!string.IsNullOrWhiteSpace(input.Expr))
             {
-                ValidateExpression(input.Expr, node, null, input.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), err);
+                ValidateExpression(input.Expr, node, null, input.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), parameterKeys, err);
             }
         }
 
@@ -384,12 +426,12 @@ public sealed class RuleValidator
                     }
                     else
                     {
-                        ValidateExpression(rhs, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), err);
+                        ValidateExpression(rhs, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), parameterKeys, err);
                     }
                 }
                 else
                 {
-                    ValidateExpression(cell!, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), err);
+                    ValidateExpression(cell!, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), parameterKeys, err);
                 }
             }
 
@@ -407,7 +449,7 @@ public sealed class RuleValidator
                     continue;
                 }
 
-                ValidateExpression(cell, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), err);
+                ValidateExpression(cell, node, row.Id, column.Id, null, nodeById, ancestors, new HashSet<string>(StringComparer.Ordinal), parameterKeys, err);
             }
         }
 
@@ -421,6 +463,7 @@ public sealed class RuleValidator
         RuleNode node,
         IReadOnlyDictionary<string, RuleNode> nodeById,
         HashSet<string>? ancestors,
+        IReadOnlySet<string> parameterKeys,
         IssueReporter err)
     {
         if (!NodeConfigParser.TryRead<ExpressionNodeConfig>(node, out var config, out var configError))
@@ -463,7 +506,7 @@ public sealed class RuleValidator
             }
             else
             {
-                ValidateExpression(assignment.Expression, node, null, null, label, nodeById, ancestors, visibleLocals, err);
+                ValidateExpression(assignment.Expression, node, null, null, label, nodeById, ancestors, visibleLocals, parameterKeys, err);
             }
         }
     }
@@ -582,6 +625,7 @@ public sealed class RuleValidator
         IReadOnlyDictionary<string, RuleNode> nodeById,
         HashSet<string>? ancestors,
         HashSet<string> locals,
+        IReadOnlySet<string> parameterKeys,
         IssueReporter err)
     {
         Expr expr;
@@ -616,9 +660,17 @@ public sealed class RuleValidator
             }
         });
 
+        ExprSyntax.CollectParamRefs(expr, param =>
+        {
+            if (!parameterKeys.Contains(param))
+            {
+                err("PARAM_UNKNOWN", $"未声明的规则参数 'params.{param}'。", node.Id, rowId, columnId, assignment, param);
+            }
+        });
+
         ExprSyntax.CollectNames(expr, name =>
         {
-            if (name == "input" || locals.Contains(name))
+            if (name == "input" || name == "params" || locals.Contains(name))
             {
                 return;
             }
@@ -637,5 +689,24 @@ public sealed class RuleValidator
         });
 
         return expr;
+    }
+
+    private static bool IsValidIdentifier(string name)
+    {
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_'))
+        {
+            return false;
+        }
+
+        for (var i = 1; i < name.Length; i++)
+        {
+            var c = name[i];
+            if (!(char.IsLetterOrDigit(c) || c == '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

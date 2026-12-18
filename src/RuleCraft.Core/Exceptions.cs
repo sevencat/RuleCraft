@@ -8,7 +8,8 @@ public sealed class RuleExecutionException : Exception
         string? nodeId = null,
         string? rowId = null,
         string? columnId = null,
-        string? assignment = null)
+        string? assignment = null,
+        string? paramKey = null)
         : base(message)
     {
         Code = code;
@@ -16,6 +17,7 @@ public sealed class RuleExecutionException : Exception
         RowId = rowId;
         ColumnId = columnId;
         Assignment = assignment;
+        ParamKey = paramKey;
     }
 
     public string Code { get; }
@@ -27,6 +29,8 @@ public sealed class RuleExecutionException : Exception
     public string? ColumnId { get; }
 
     public string? Assignment { get; }
+
+    public string? ParamKey { get; }
 }
 
 public sealed class ExpressionSyntaxException : Exception

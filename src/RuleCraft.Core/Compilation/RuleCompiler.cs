@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace RuleCraft.Core;
 
 public interface IRuleCompiler
@@ -39,7 +41,21 @@ public sealed class RuleCompiler : IRuleCompiler
 
         var order = topoIds.Select(id => compiledById[id]).ToList();
         var outputNode = order.OfType<CompiledOutputNode>().Single();
-        return new CompiledRuleGraph(doc, order, compiledById, outputNode);
+        var parameters = new Dictionary<string, CompiledRuleParameter>(StringComparer.Ordinal);
+        foreach (var parameter in doc.Parameters ?? Array.Empty<RuleParameter>())
+        {
+            var key = parameter.Key?.Trim() ?? string.Empty;
+            if (key.Length == 0)
+            {
+                continue;
+            }
+
+            var hasDefault = parameter.DefaultValue is { } value && value.ValueKind != JsonValueKind.Undefined;
+            var defaultValue = hasDefault ? RuleValueConverter.FromJsonElement(parameter.DefaultValue!.Value) : null;
+            parameters[key] = new CompiledRuleParameter(key, hasDefault, defaultValue, parameter.Required);
+        }
+
+        return new CompiledRuleGraph(doc, order, compiledById, outputNode, parameters);
     }
 
     private static CompiledNode CompileNode(RuleNode node)

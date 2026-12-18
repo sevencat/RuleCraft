@@ -14,6 +14,9 @@ public sealed class SimulateRequest
     public JsonElement Graph { get; set; }
 
     public JsonElement Input { get; set; }
+
+    /// <summary>规则参数（params.*）的外部输入；可省略，省略时使用规则声明的默认值。</summary>
+    public JsonElement? Params { get; set; }
 }
 
 /// <summary>400 等错误响应的统一结构。</summary>

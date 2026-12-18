@@ -5,10 +5,22 @@ export interface XYPosition {
   y: number
 }
 
+/** 规则参数（模板变量）声明：表达式中通过 params.<key> 引用，可由外部输入覆盖默认值。 */
+export interface RuleParameter {
+  key: string
+  label?: string
+  type?: string
+  defaultValue?: unknown
+  required?: boolean
+  description?: string
+  [key: string]: unknown
+}
+
 export interface RuleGraph {
   schemaVersion?: string
   nodes: RuleNode[]
   edges: RuleEdge[]
+  parameters?: RuleParameter[]
   [key: string]: unknown
 }
 
@@ -112,6 +124,7 @@ export interface ValidationIssue {
   rowId?: string | null
   columnId?: string | null
   assignment?: string | null
+  paramKey?: string | null
 }
 
 export interface ValidationResult {
@@ -139,6 +152,7 @@ export interface SimulationError {
   rowId?: string | null
   columnId?: string | null
   assignment?: string | null
+  paramKey?: string | null
 }
 
 export interface SimulationResult {

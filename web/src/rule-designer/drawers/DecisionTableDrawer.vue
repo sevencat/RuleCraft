@@ -59,6 +59,7 @@ const gridCompletions = computed<ExpressionCompletionOption[]>(() => {
     nodeId: current.id,
     nodes: store.document.value.nodes,
     edges: store.document.value.edges,
+    parameters: store.document.value.parameters ?? [],
   })
 })
 

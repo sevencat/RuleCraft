@@ -1,6 +1,6 @@
 import { builtinFunctions } from '../constants/functions'
 import { getAncestorNodes, getInputNode, getNodeInputFields, getNodeOutputFields } from '../protocol/fields'
-import type { RuleEdge, RuleNode } from '../types/graph'
+import type { RuleEdge, RuleNode, RuleParameter } from '../types/graph'
 
 export interface ExpressionCompletionOption {
   label: string
@@ -16,15 +16,16 @@ export interface ExpressionCompletionParams {
   nodes: readonly RuleNode[]
   edges: readonly RuleEdge[]
   locals?: readonly string[]
+  parameters?: readonly RuleParameter[]
 }
 
 /**
  * Builds completion options for a RuleCraft expression:
- * `input.<key>`, `<ancestorNodeId>.<field>`, local target fields, `fn.*`,
- * `Math.*` and keywords. Function metadata mirrors BuiltinFunctions.Metadata.
+ * `input.<key>`, `params.<key>`, `<ancestorNodeId>.<field>`, local target fields,
+ * `fn.*`, `Math.*` and keywords. Function metadata mirrors BuiltinFunctions.Metadata.
  */
 export function buildExpressionCompletions(params: ExpressionCompletionParams): ExpressionCompletionOption[] {
-  const { nodeId, nodes, edges, locals = [] } = params
+  const { nodeId, nodes, edges, locals = [], parameters = [] } = params
   const options: ExpressionCompletionOption[] = []
   const seen = new Set<string>()
 
@@ -53,6 +54,20 @@ export function buildExpressionCompletions(params: ExpressionCompletionParams): 
   }
 
   push({ label: 'input', detail: '输入参数对象', type: 'namespace' })
+
+  push({ label: 'params', detail: '规则参数对象（模板变量）', type: 'namespace' })
+  for (const parameter of parameters) {
+    if (!parameter || typeof parameter.key !== 'string' || !parameter.key) {
+      continue
+    }
+    const parts = [parameter.label, parameter.description].filter((part) => typeof part === 'string' && part.length > 0)
+    push({
+      label: `params.${parameter.key}`,
+      detail: parameter.type || 'param',
+      info: parts.length > 0 ? parts.join('：') : undefined,
+      type: 'variable',
+    })
+  }
 
   if (nodeId) {
     for (const node of getAncestorNodes(nodeId, nodes, edges)) {

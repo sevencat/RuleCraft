@@ -3,7 +3,12 @@ import { simulateGraph, validateGraph } from '../mock/engine'
 
 export interface RuleEngineApi {
   validate(graph: RuleGraph, signal?: AbortSignal): Promise<ValidationResult>
-  simulate(graph: RuleGraph, input: Record<string, unknown>, signal?: AbortSignal): Promise<SimulationResult>
+  simulate(
+    graph: RuleGraph,
+    input: Record<string, unknown>,
+    params?: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<SimulationResult>
 }
 
 export class RuleEngineHttpError extends Error {
@@ -39,8 +44,8 @@ export function createHttpRuleEngineApi(baseUrl = ''): RuleEngineApi {
     validate(graph, signal) {
       return postJson<ValidationResult>(`${base}/api/rule-engine/validate`, { graph }, signal)
     },
-    simulate(graph, input, signal) {
-      return postJson<SimulationResult>(`${base}/api/rule-engine/simulate`, { graph, input }, signal)
+    simulate(graph, input, params, signal) {
+      return postJson<SimulationResult>(`${base}/api/rule-engine/simulate`, { graph, input, params: params ?? {} }, signal)
     },
   }
 }
@@ -58,11 +63,11 @@ export function createMockRuleEngineApi(): RuleEngineApi {
       }
       return validateGraph(graph)
     },
-    async simulate(graph, input, signal) {
+    async simulate(graph, input, params, signal) {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError')
       }
-      return simulateGraph(graph, input)
+      return simulateGraph(graph, input, params ?? {})
     },
   }
 }

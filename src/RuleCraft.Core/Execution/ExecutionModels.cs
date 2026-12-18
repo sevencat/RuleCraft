@@ -28,6 +28,9 @@ public sealed class RuleExecutionError
 
     [JsonPropertyName("assignment")]
     public string? Assignment { get; init; }
+
+    [JsonPropertyName("paramKey")]
+    public string? ParamKey { get; init; }
 }
 
 public sealed class NodeTrace

@@ -186,6 +186,7 @@ function completionsFor(index: number): ExpressionCompletionOption[] {
     nodes: store.document.value.nodes,
     edges: store.document.value.edges,
     locals,
+    parameters: store.document.value.parameters ?? [],
   })
 }
 </script>

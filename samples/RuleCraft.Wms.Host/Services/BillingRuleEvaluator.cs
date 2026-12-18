@@ -18,11 +18,17 @@ public sealed class BillingRuleEvaluator
         _engine = engine;
     }
 
-    public ExecutionResult Evaluate(string graphJson, IDictionary<string, object?> preloadedInput, CancellationToken ct = default)
+    public ExecutionResult Evaluate(
+        string graphJson,
+        IDictionary<string, object?> preloadedInput,
+        IDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default)
     {
         // 金额/重量等数值请以 decimal 放入字典，例如：
         // { ["isPromo"] = true, ["weight"] = 3.5m, ["skus"] = new List<object?> { "SKU_VIP" } }
-        var input = RuleInput.FromDictionary(preloadedInput);
+        // 规则参数（模板变量）可放在 parameters 中，例如 { ["tierSpec"] = "0-1:4.0, 1-9999:2.0" }；
+        // 未提供时使用规则 parameters 中声明的 defaultValue。
+        var input = RuleInput.FromDictionary(preloadedInput, parameters);
         return _engine.Execute(graphJson, input, ct);
     }
 

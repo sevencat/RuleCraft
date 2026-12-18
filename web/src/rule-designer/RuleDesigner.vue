@@ -11,6 +11,7 @@ import InputDrawer from './drawers/InputDrawer.vue'
 import OutputDrawer from './drawers/OutputDrawer.vue'
 import SimulatorDrawer from './simulator/SimulatorDrawer.vue'
 import ValidationIssuesDialog from './components/ValidationIssuesDialog.vue'
+import ParametersDialog from './components/ParametersDialog.vue'
 import { createHttpRuleEngineApi, mockRuleEngineApi, type RuleEngineApi } from './api/ruleEngine'
 import type { RuleGraph } from './types/graph'
 
@@ -30,7 +31,9 @@ const importText = ref('')
 const importFile = ref<File | null>(null)
 const validating = ref(false)
 const issuesDialogOpen = ref(false)
+const parametersDialogOpen = ref(false)
 const mockMode = ref(false)
+const parameterCount = computed(() => store.parameters.value.length)
 
 const activeApi = computed<RuleEngineApi>(() => {
   if (props.api) {
@@ -188,6 +191,16 @@ function deleteSelection(): void {
         flat
         dense
         no-caps
+        icon="tune"
+        :label="parameterCount > 0 ? `参数 ${parameterCount}` : '参数'"
+        @click="parametersDialogOpen = true"
+      >
+        <q-tooltip>规则参数（模板变量）：声明后可在表达式中用 params.&lt;key&gt; 引用，由外部输入覆盖默认值</q-tooltip>
+      </q-btn>
+      <q-btn
+        flat
+        dense
+        no-caps
         icon="save"
         label="保存"
         :disable="store.hasValidationErrors.value || validating"
@@ -248,6 +261,7 @@ function deleteSelection(): void {
     <OutputDrawer />
     <SimulatorDrawer :api="activeApi" />
     <ValidationIssuesDialog v-model="issuesDialogOpen" />
+    <ParametersDialog v-model="parametersDialogOpen" />
 
     <q-dialog v-model="importDialogOpen">
       <q-card class="import-dialog-card">

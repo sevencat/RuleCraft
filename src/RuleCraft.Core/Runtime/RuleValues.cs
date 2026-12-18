@@ -49,14 +49,18 @@ public static class RuleValueConverter
 
 public sealed class RuleInput
 {
-    private RuleInput(Dictionary<string, object?> root)
+    private RuleInput(Dictionary<string, object?> root, Dictionary<string, object?> parameters)
     {
         Root = root;
+        Parameters = parameters;
     }
 
     public Dictionary<string, object?> Root { get; }
 
-    public static RuleInput FromJson(string json)
+    /// <summary>外部输入的规则参数（模板变量），表达式通过 <c>params.&lt;key&gt;</c> 引用。</summary>
+    public Dictionary<string, object?> Parameters { get; }
+
+    public static RuleInput FromJson(string json, string? parametersJson = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -64,10 +68,26 @@ public sealed class RuleInput
         }
 
         using var doc = JsonDocument.Parse(json);
-        return FromJsonElement(doc.RootElement);
+        var root = ReadRoot(doc.RootElement);
+        return new RuleInput(root, ParseParametersJson(parametersJson));
     }
 
-    public static RuleInput FromJsonElement(JsonElement element)
+    public static RuleInput FromJsonElement(JsonElement element, JsonElement? parameters = null)
+    {
+        var root = ReadRoot(element);
+        return new RuleInput(root, ParseParametersElement(parameters));
+    }
+
+    public static RuleInput FromDictionary(IDictionary<string, object?> values, IDictionary<string, object?>? parameters = null)
+    {
+        return new RuleInput(
+            new Dictionary<string, object?>(values, StringComparer.Ordinal),
+            parameters is null
+                ? new Dictionary<string, object?>(StringComparer.Ordinal)
+                : new Dictionary<string, object?>(parameters, StringComparer.Ordinal));
+    }
+
+    private static Dictionary<string, object?> ReadRoot(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object)
         {
@@ -79,18 +99,61 @@ public sealed class RuleInput
             throw new RuleExecutionException("INPUT_INVALID", "输入必须是 JSON 对象。");
         }
 
-        return new RuleInput(root);
+        return root;
     }
 
-    public static RuleInput FromDictionary(IDictionary<string, object?> values)
+    internal static Dictionary<string, object?> ParseParametersJson(string? parametersJson)
     {
-        return new RuleInput(new Dictionary<string, object?>(values, StringComparer.Ordinal));
+        if (string.IsNullOrWhiteSpace(parametersJson))
+        {
+            return new Dictionary<string, object?>(StringComparer.Ordinal);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(parametersJson);
+            return ParseParametersElement(doc.RootElement);
+        }
+        catch (JsonException ex)
+        {
+            throw new RuleExecutionException("PARAM_INVALID", $"规则参数 JSON 解析失败：{ex.Message}");
+        }
+    }
+
+    internal static Dictionary<string, object?> ParseParametersElement(JsonElement? parameters)
+    {
+        if (parameters is null || parameters.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            return new Dictionary<string, object?>(StringComparer.Ordinal);
+        }
+
+        if (parameters.Value.ValueKind != JsonValueKind.Object)
+        {
+            throw new RuleExecutionException("PARAM_INVALID", "规则参数必须是 JSON 对象。");
+        }
+
+        try
+        {
+            if (RuleValueConverter.FromJsonElement(parameters.Value) is Dictionary<string, object?> map)
+            {
+                return map;
+            }
+        }
+        catch (RuleExecutionException ex)
+        {
+            throw new RuleExecutionException("PARAM_INVALID", $"规则参数无效：{ex.Message}");
+        }
+
+        throw new RuleExecutionException("PARAM_INVALID", "规则参数必须是 JSON 对象。");
     }
 }
 
 internal sealed class EvaluationContext
 {
     public required Dictionary<string, object?> Input { get; init; }
+
+    /// <summary>合并默认值后的有效规则参数，表达式通过 params.* 访问。</summary>
+    public Dictionary<string, object?> Parameters { get; init; } = new(StringComparer.Ordinal);
 
     public required IReadOnlyDictionary<string, object?> Nodes { get; init; }
 

@@ -16,4 +16,17 @@
     <Content Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!--
+    内嵌规则设计器页面（单文件 html）：只保留 gzip 预压缩版本并内嵌进程序集，
+    发布产物里不再需要前端目录，部署只需 exe + 配置。
+    运行期由 DesignerPageEndpoints 从嵌入资源读取：客户端支持 gzip 就发压缩体，否则回退明文。
+    产物由 web/ 工程生成：`pnpm build` 会通过 scripts/postbuild.mjs 把 index.html.gz 写回这里的 WebUI/。
+  -->
+  <ItemGroup>
+    <None Remove="WebUI\index.html.gz" Condition="Exists('WebUI\index.html.gz')" />
+    <EmbeddedResource Include="WebUI\index.html.gz"
+                      Condition="Exists('WebUI\index.html.gz')"
+                      LogicalName="RuleCraft.Wms.Host.WebUI.index.html.gz" />
+  </ItemGroup>
+
 </Project>

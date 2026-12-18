@@ -240,9 +240,14 @@ export function getStaticFunctionName(callee: MockExpr): string | null {
   return null
 }
 
-export function collectExpressionUsage(expr: MockExpr): { names: string[]; calls: Extract<MockExpr, { kind: 'call' }>[] } {
+export function collectExpressionUsage(expr: MockExpr): {
+  names: string[]
+  calls: Extract<MockExpr, { kind: 'call' }>[]
+  paramRefs: string[]
+} {
   const names = new Set<string>()
   const calls: Extract<MockExpr, { kind: 'call' }>[] = []
+  const paramRefs = new Set<string>()
 
   function walk(node: MockExpr): void {
     switch (node.kind) {
@@ -253,6 +258,10 @@ export function collectExpressionUsage(expr: MockExpr): { names: string[]; calls
         return
       case 'member':
         if (node.target.kind === 'name' && (node.target.name === 'fn' || node.target.name === 'Math')) {
+          return
+        }
+        if (node.target.kind === 'name' && node.target.name === 'params') {
+          paramRefs.add(node.member)
           return
         }
         walk(node.target)
@@ -283,5 +292,5 @@ export function collectExpressionUsage(expr: MockExpr): { names: string[]; calls
   }
 
   walk(expr)
-  return { names: [...names], calls }
+  return { names: [...names], calls, paramRefs: [...paramRefs] }
 }

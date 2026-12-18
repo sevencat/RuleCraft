@@ -8,8 +8,8 @@ public interface IRuleEngineService
     /// <summary>静态校验规则图 JSON；解析失败抛 <see cref="RuleDocumentParseException"/>。</summary>
     ValidationResult Validate(string graphJson);
 
-    /// <summary>仿真执行：校验 → 编译（命中缓存）→ 执行。</summary>
-    ExecutionResult Simulate(string graphJson, string inputJson, CancellationToken ct = default);
+    /// <summary>仿真执行：校验 → 编译（命中缓存）→ 执行；<paramref name="parametersJson"/> 为外部规则参数（可选，JSON 对象）。</summary>
+    ExecutionResult Simulate(string graphJson, string inputJson, string? parametersJson = null, CancellationToken ct = default);
 
     /// <summary>计费入口：输入由 WMS 预加载后以强类型/字典传入，不经过 HTTP 反序列化。</summary>
     ExecutionResult Execute(string graphJson, RuleInput input, CancellationToken ct = default);
@@ -44,7 +44,7 @@ public sealed class RuleEngineService : IRuleEngineService
         return _compiler.Validate(document);
     }
 
-    public ExecutionResult Simulate(string graphJson, string inputJson, CancellationToken ct = default)
+    public ExecutionResult Simulate(string graphJson, string inputJson, string? parametersJson = null, CancellationToken ct = default)
     {
         var document = RuleDocument.Parse(graphJson);
         var validation = _compiler.Validate(document);
@@ -53,7 +53,7 @@ public sealed class RuleEngineService : IRuleEngineService
             return ValidationFailedResult(validation);
         }
 
-        var input = RuleInput.FromJson(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson);
+        var input = RuleInput.FromJson(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson, parametersJson);
         var compiled = _cache.GetOrCompile(document, graphJson);
         var result = _executor.Execute(compiled, input, ct);
         LogOutcome("simulate", graphJson, result);
