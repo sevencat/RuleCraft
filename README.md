@@ -8,7 +8,7 @@
 
 - **NuGet 包名**：`Sevencat.RuleCraft`
 - **程序集 / 命名空间**：`RuleCraft.Core`（`net8.0`）
-- **当前版本**：`1.0.0`
+- **当前版本**：`1.0.1`
 
 ## 安装
 
@@ -19,7 +19,7 @@ dotnet add package Sevencat.RuleCraft
 或 ```PackageReference```：
 
 ```xml
-<PackageReference Include="Sevencat.RuleCraft" Version="1.0.0" />
+<PackageReference Include="Sevencat.RuleCraft" Version="1.0.1" />
 ```
 
 > 本库只依赖 .NET 8 BCL（`System.Text.Json`），不依赖 ASP.NET Core、EF Core 或 DI 容器。

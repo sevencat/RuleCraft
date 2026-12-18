@@ -7,7 +7,7 @@
 
     <!-- NuGet 包元数据：包名 Sevencat.RuleCraft，程序集/命名空间保持 RuleCraft.Core -->
     <PackageId>Sevencat.RuleCraft</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Title>RuleCraft</Title>
     <Authors>sevencat</Authors>
     <Description>可嵌入 .NET 8 应用的轻量级规则引擎（面向 WMS/计费场景）：JSON 规则图、决策表 FIRST/COLLECT、表达式节点（decimal 运算）、规则参数模板（params.*）、静态校验与纯内存执行，仅依赖 BCL。</Description>
