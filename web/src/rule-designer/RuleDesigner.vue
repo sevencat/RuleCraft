@@ -23,6 +23,10 @@ const props = defineProps<{
   apiBaseUrl?: string
 }>()
 
+const emit = defineEmits<{
+  (e: 'save', payload: { graph: RuleGraph; json: string }): void
+}>()
+
 const store = createDesignerStore(props.initialGraph ?? null)
 
 const canvasRef = ref<InstanceType<typeof RuleCanvas> | null>(null)
@@ -139,8 +143,8 @@ async function saveGraph(): Promise<void> {
     issuesDialogOpen.value = true
     return
   }
-  downloadGraph()
-  Notify.create({ type: 'positive', message: '校验通过，已保存（导出）规则 JSON' })
+  const json = store.exportJson()
+  emit('save', { graph: JSON.parse(json) as RuleGraph, json })
 }
 
 function openSimulator(): void {

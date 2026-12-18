@@ -21,10 +21,22 @@ export class RuleEngineHttpError extends Error {
   }
 }
 
+/** 嵌入宿主（如 HubWMS）时由宿主通过 postMessage 注入的登录令牌，随规则校验/仿真请求带 Authorization 头。 */
+let ruleEngineToken = ''
+
+export function setRuleEngineToken(token?: string | null): void {
+  ruleEngineToken = token ?? ''
+}
+
 async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (ruleEngineToken) {
+    headers.Authorization = `Bearer ${ruleEngineToken}`
+  }
+
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
     signal,
   })
