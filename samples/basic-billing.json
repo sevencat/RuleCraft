@@ -1,0 +1,134 @@
+{
+  "nodes": [
+    {
+      "id": "node_input",
+      "type": "inputNode",
+      "name": "输入参数"
+    },
+    {
+      "id": "node_op_fee",
+      "type": "decisionTable",
+      "name": "1. 基础操作费(优先级与分支)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_promo", "label": "是否大促", "expr": "input.isPromo" },
+          { "id": "col_carrier", "label": "快递渠道", "expr": "input.carrier" },
+          { "id": "col_sku", "label": "商品条件", "expr": "" }
+        ],
+        "outputs": [
+          { "id": "out_fee", "label": "操作费", "field": "fee" },
+          { "id": "out_rule", "label": "命中分支", "field": "branchName" }
+        ],
+        "rows": [
+          {
+            "id": "r1",
+            "inputs": { "col_promo": "== true", "col_carrier": "== \"YTO\"", "col_sku": "-" },
+            "outputs": { "out_fee": "1.2m", "out_rule": "\"大促-圆通专享价\"" }
+          },
+          {
+            "id": "r2",
+            "inputs": { "col_promo": "== true", "col_carrier": "-", "col_sku": "fn.ContainsAny(input.skus, \"SKU_VIP\")" },
+            "outputs": { "out_fee": "1.5m", "out_rule": "\"大促-VIP商品价\"" }
+          },
+          {
+            "id": "r3",
+            "inputs": { "col_promo": "== true", "col_carrier": "-", "col_sku": "-" },
+            "outputs": { "out_fee": "1.8m", "out_rule": "\"大促-通用价\"" }
+          },
+          {
+            "id": "r4",
+            "inputs": { "col_promo": "-", "col_carrier": "-", "col_sku": "-" },
+            "outputs": { "out_fee": "2.5m", "out_rule": "\"日常-标准兜底价\"" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_tier_fee",
+      "type": "decisionTable",
+      "name": "2. 重量阶梯费(超额累进)",
+      "config": {
+        "hitPolicy": "FIRST",
+        "inputs": [
+          { "id": "col_weight", "label": "计费重", "expr": "input.weight" }
+        ],
+        "outputs": [
+          { "id": "out_tier", "label": "阶梯费", "field": "fee" }
+        ],
+        "rows": [
+          {
+            "id": "rt1",
+            "inputs": { "col_weight": "> 0m" },
+            "outputs": { "out_tier": "fn.CalcProgressiveTier(input.weight, \"0-1:3.0, 1-5:1.5, 5-9999:1.0\")" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_addon_fee",
+      "type": "decisionTable",
+      "name": "3. 特殊附加费(多条叠加/不参与打折)",
+      "config": {
+        "hitPolicy": "COLLECT",
+        "inputs": [
+          { "id": "col_cond", "label": "触发条件", "expr": "" }
+        ],
+        "outputs": [
+          { "id": "out_addon", "label": "附加费", "field": "fee" }
+        ],
+        "rows": [
+          {
+            "id": "ra1",
+            "inputs": { "col_cond": "fn.ContainsAny(input.skus, \"SKU_COLD\")" },
+            "outputs": { "out_addon": "5.0m" }
+          },
+          {
+            "id": "ra2",
+            "inputs": { "col_cond": "input.province == \"西藏\"" },
+            "outputs": { "out_addon": "8.0m" }
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_pipeline",
+      "type": "expressionNode",
+      "name": "4. 后置打折与封顶管道",
+      "config": {
+        "assignments": [
+          { "targetField": "addonSum", "expression": "fn.SumField(node_addon_fee, \"fee\")" },
+          { "targetField": "discountableBase", "expression": "node_op_fee.fee + node_tier_fee.fee" },
+          { "targetField": "afterDiscount", "expression": "input.isPromo ? Math.Round(discountableBase * 0.8m, 2) : discountableBase" },
+          { "targetField": "cappedBase", "expression": "Math.Min(afterDiscount, 12.0m)" },
+          { "targetField": "finalAmount", "expression": "cappedBase + addonSum" }
+        ]
+      }
+    },
+    {
+      "id": "node_output",
+      "type": "outputNode",
+      "name": "最终输出",
+      "config": {
+        "outputFields": [
+          "node_op_fee.branchName",
+          "node_op_fee.fee",
+          "node_tier_fee.fee",
+          "node_pipeline.addonSum",
+          "node_pipeline.afterDiscount",
+          "node_pipeline.cappedBase",
+          "node_pipeline.finalAmount"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    { "source": "node_input", "target": "node_op_fee" },
+    { "source": "node_input", "target": "node_tier_fee" },
+    { "source": "node_input", "target": "node_addon_fee" },
+    { "source": "node_op_fee", "target": "node_pipeline" },
+    { "source": "node_tier_fee", "target": "node_pipeline" },
+    { "source": "node_addon_fee", "target": "node_pipeline" },
+    { "source": "node_pipeline", "target": "node_output" }
+  ]
+}

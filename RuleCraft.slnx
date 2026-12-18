@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RuleCraft.Core/RuleCraft.Core.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/RuleCraft.Wms.Host/RuleCraft.Wms.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RuleCraft.Core.Tests/RuleCraft.Core.Tests.csproj" />
+  </Folder>
+</Solution>
