@@ -246,6 +246,111 @@ dotnet run --project samples/RuleCraft.Wms.Host --urls http://127.0.0.1:5180
   - `POST /api/rule-engine/simulate`，请求 `{ "graph": { ... }, "input": { ... }, "params": { ... } }`（`params` 可省略）
   - 请求体非法返回 `400` + `{ "code", "message" }`（`GRAPH_MISSING`/`GRAPH_PARSE`/`INPUT_INVALID`/`INPUT_NUMBER`/`INPUT_UNSUPPORTED`/`PARAM_INVALID`）；规则校验失败在 `simulate` 返回 `200` + `success=false` + `error.code=VALIDATION_FAILED`。
 
+### 嵌入宿主：设计器回调、令牌注入与后端接入
+
+设计器既可作为独立页面打开，也可被业务系统用 `<iframe>` 嵌入并接管「保存」动作（例如嵌到计费模板编辑页，把规则 JSON 写回模板）。
+
+**1. 组件级回调（`RuleDesigner`）**
+
+```vue
+<script setup lang="ts">
+import RuleDesigner from '@/rule-designer/RuleDesigner.vue'
+import type { RuleGraph } from '@/rule-designer/types/graph'
+
+function onSave(payload: { graph: RuleGraph; json: string }) {
+  // 校验已通过：payload.graph 为对象，payload.json 为格式化后的规则 JSON 字符串
+  // 独立页面由 App.vue 下载文件；嵌入宿主时由宿主回写业务数据
+}
+</script>
+
+<template>
+  <RuleDesigner :initial-graph="graph" :api-base-url="''" @save="onSave" />
+</template>
+```
+
+- `save` 事件：工具栏「保存」按钮先在浏览器内调用校验接口，**校验通过才触发** `save`（参数 `{ graph, json }`）；校验失败只弹问题列表，不触发事件。
+- 不再由组件内部直接下载文件：下载/写库由宿主在 `@save` 里决定（`App.vue` 的独立模式仍是下载 `rulecraft-graph.json`）。
+- 也可通过 props 注入自定义 `api`（实现 `RuleEngineApi`）或 `apiBaseUrl`（默认同源 `/api/rule-engine/*`）。
+
+**2. iframe 嵌入协议（`App.vue` 内置桥接）**
+
+嵌入到宿主页面（`window.parent !== window`）时，`App.vue` 自动接管与父窗口的 `postMessage` 通信：
+
+| 方向 | 消息类型 | 载荷 | 说明 |
+|---|---|---|---|
+| 设计器 → 宿主 | `rulecraft:ready` | 无 | iframe 挂载完成，宿主可发送初始规则与令牌 |
+| 宿主 → 设计器 | `rulecraft:init` | `{ graph, token }` | `graph` 可为对象或 JSON 字符串（空则新画布）；`token` 为登录令牌，后续校验/仿真请求自动带 `Authorization: Bearer <token>` |
+| 设计器 → 宿主 | `rulecraft:loaded` | 无 | 初始规则已载入并重建画布（宿主可据此关闭 loading） |
+| 设计器 → 宿主 | `rulecraft:save` | `{ graph, json }` | 用户保存且校验通过；宿主负责回写业务数据或关闭弹窗 |
+
+宿主侧最小示例：
+
+```ts
+// 打开 iframe 弹窗后监听 message
+window.addEventListener('message', (event: MessageEvent) => {
+  if (event.source !== iframeEl.contentWindow) return
+  const data = event.data as { type?: string; graph?: unknown; json?: string; token?: string }
+  if (data.type === 'rulecraft:ready') {
+    // 回发模板现有规则与登录令牌；token 会注入到规则引擎请求头
+    iframeEl.contentWindow?.postMessage(
+      { type: 'rulecraft:init', graph: currentRuleGraph, token: getToken() },
+      '*',
+    )
+  } else if (data.type === 'rulecraft:save') {
+    // 校验已通过：回写 ruleDocJson 到模板/表单
+    saveTemplateRule(data.json!)
+  }
+})
+```
+
+- 未注入 `token` 时请求不带 `Authorization` 头，适合无鉴权的公开宿主或本地开发；
+- 初始规则为空时设计器展示空画布，可用左侧节点库拖拽或工具栏「导入」加载 JSON；
+- `rulecraft:init` 每次都会重建设计器实例（`RuleDesigner` 的 `key` 递增），重复打开不会沿用上一次的编辑状态。
+
+**3. 后端接入（C# 宿主，任选 ASP.NET Core / 其他框架）**
+
+设计器只依赖两个 HTTP 接口，返回体不加外层 `{ code, data }` 信封（直接返回 `RuleCraft.Core` 的结果对象），与 `samples/RuleCraft.Wms.Host` 的 `RuleEngineController` 一致：
+
+- `POST /api/rule-engine/validate`：请求 `{ graph }`，返回 `ValidationResult`（`valid` + `issues[]`）；
+- `POST /api/rule-engine/simulate`：请求 `{ graph, input, params }`，返回 `ExecutionResult`（`success`/`output`/`elapsedMs`/`trace`/`error`）；
+- 失败时返回 `400` + `{ "code", "message" }`（`GRAPH_MISSING`/`GRAPH_PARSE`/`INPUT_INVALID`/`PARAM_INVALID` 等）；规则校验失败在 `simulate` 里返回 `200` + `success=false` + `error.code=VALIDATION_FAILED`；
+- 若宿主开启登录鉴权（如 `Authorization: Bearer <token>`），在接口上做登录/权限校验即可，设计器会通过 `rulecraft:init.token` 自动带上令牌。
+
+核心实现只需把 `RuleCraft.Core` 接起来：
+
+```csharp
+// DI 单例：编译器/引擎无状态，可复用
+services.AddSingleton<IRuleCompiler, RuleCompiler>();
+services.AddSingleton<IRuleExecutor>(_ => new RuleEngine(new RuleEngineOptions
+{
+    MaxNodes = 500,
+    TimeoutMilliseconds = 5000,
+}));
+
+// 校验：收到 graph 后直接 RuleDocument.Parse + Validate
+var document = RuleDocument.Parse(graphJson);
+var validation = compiler.Validate(document);   // 返回给前端 ValidationResult
+
+// 仿真：先校验，再按内容哈希缓存编译结果并执行
+var input = RuleInput.FromJson(inputJson, parametersJson); // parametersJson 可空
+var compiled = compiler.Compile(document);       // 生产环境按规则内容哈希缓存编译结果
+var result = engine.Execute(compiled, input);    // 返回给前端 ExecutionResult
+```
+
+保存回写由宿主自己决定（设计器不直接写库）：通常在 `@save` / `rulecraft:save` 里调用自己的业务接口，服务端保存前再跑一次 `RuleEngine.Validate`（或 `IRuleCompiler.Validate`）做服务端兜底校验，例如：
+
+```csharp
+// PUT /api/biz/billing-template/{id}/rule  { ruleDocJson, paramSchemaJson }
+var doc = RuleDocument.Parse(bo.RuleDocJson);
+var validation = compiler.Validate(doc);
+if (!validation.Valid)
+{
+    var first = validation.Issues.First(i => i.Severity == ValidationSeverity.Error);
+    throw new ServiceException($"规则文档校验不通过：{first.Code} {first.Message}");
+}
+// 校验通过后写回模板的 ruleDocJson；可从 doc.Parameters 推导参数定义同步保存
+```
+
 示例规则：`samples/basic-billing.json`（综合计费基准样例）、`samples/complex-billing.json`（大促/非大促渠道折扣 + 阶梯定价 + 按金额打折）、`samples/template-tier.json`（阶梯参数外置模板）。
 
 ## 扩展节点与后续路线
